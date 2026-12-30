@@ -85,7 +85,7 @@ jobs:
             rc=$?
             if [ "$rc" -ne 0 ] && [ -d "$backup" ]; then
               echo 'Falha; restaurando backup automático'
-              while IFS= read -r -d '' file; do rel=${file#"$backup"/}; install -D -m "$(stat -c %a "$file")" "$file" "$root/$rel"; done < <(find "$backup" -type f -print0)
+              while IFS= read -r -d '' file; do rel=${file#"$backup"/}; if [ "$rel" = nginx.conf ]; then cat "$file" > "$root/nginx.conf"; else install -D -m "$(stat -c %a "$file")" "$file" "$root/$rel"; fi; done < <(find "$backup" -type f -print0)
               docker exec book-reviews-web nginx -t && docker exec book-reviews-web nginx -s reload || true
             fi
             rm -rf "$stage"
