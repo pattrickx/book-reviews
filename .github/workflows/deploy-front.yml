@@ -77,7 +77,7 @@ jobs:
           set -euo pipefail
           root=/opt/book-reviews
           test "$(hostname)" = instance-20260610-1814
-          [[ -d "$root" && ! -L "$root" && -f "$root/.env" && ! -L "$root/.env" ]] || { echo 'Docroot/.env ausentes ou tipo inválido' >&2; exit 1; }
+          [[ -d "$root" && -x "$root" && ! -L "$root" && -f "$root/.env" && ! -L "$root/.env" ]] || { echo 'Docroot/.env ausentes ou tipo inválido' >&2; exit 1; }
           archive=/tmp/front-$RUN_ID.tar.gz
           expected=$(cat /tmp/front-$RUN_ID.sha256)
           actual=$(sha256sum "$archive" | awk '{print $1}')
@@ -88,7 +88,7 @@ jobs:
           validate_v1() {
             [[ -d "$source" && ! -L "$source" && -d "$source/files" && ! -L "$source/files" && -f "$source/manifest" && ! -L "$source/manifest" && -f "${ready_path:-$source/READY}" && ! -L "${ready_path:-$source/READY}" ]] || { echo 'Backup inválido: READY/manifest/files ausentes ou tipo inválido' >&2; return 1; }
             export LC_ALL=C
-            [[ -d /opt && ! -L /opt && -d "$root" && ! -L "$root" ]] || { echo "Base inválida" >&2; return 1; }
+            [[ -d /opt && -x /opt && ! -L /opt && -d "$root" && -x "$root" && ! -L "$root" ]] || { echo "Base inválida" >&2; return 1; }
             local version total digest expected count=0 prev='' state rel file hash line
             version=$(sed -n 's/^version=//p' "${ready_path:-$source/READY}"); total=$(sed -n 's/^total=//p' "${ready_path:-$source/READY}"); digest=$(sed -n 's/^manifest_sha256=//p' "${ready_path:-$source/READY}")
             [[ "$version" == 1 && "$total" =~ ^[1-9][0-9]*$ && "$digest" =~ ^[0-9a-f]{64}$ && "$(wc -l < "${ready_path:-$source/READY}" | tr -d ' ')" == 3 ]] || { echo 'READY v1 inválido' >&2; return 1; }
@@ -101,7 +101,7 @@ jobs:
               [[ -z "$prev" || "$rel" > "$prev" ]] || { echo 'Manifesto duplicado ou fora de ordem' >&2; return 1; }; prev=$rel
               file="$root/$rel"; local parent="$root"
               IFS=/ read -ra parts <<< "$rel"; local i
-              for ((i=0;i<${#parts[@]}-1;i++)); do parent="$parent/${parts[$i]}"; [[ ! -L "$parent" && ( ! -e "$parent" || -d "$parent" ) ]] || { echo "Symlink/não diretório em pai: $rel" >&2; return 1; }; done
+              for ((i=0;i<${#parts[@]}-1;i++)); do parent="$parent/${parts[$i]}"; [[ ! -L "$parent" && ( ! -e "$parent" || ( -d "$parent" && -x "$parent" ) ) ]] || { echo "Symlink/não diretório em pai: ancestral sem travessia ou inválido: $rel" >&2; return 1; }; done
               [[ ! -L "$file" ]] || { echo "Symlink no alvo: $rel" >&2; return 1; }
               local bparent="$source/files"; for ((i=0;i<${#parts[@]}-1;i++)); do bparent="$bparent/${parts[$i]}"; [[ ! -L "$bparent" && ( ! -e "$bparent" || -d "$bparent" ) ]] || { echo "Symlink/não diretório no backup: $rel" >&2; return 1; }; done
               if [[ "$state" == existing ]]; then
@@ -149,7 +149,7 @@ jobs:
             case "$rel" in */*) case "$rel" in admin/*|assets/*) ;; *) echo "Caminho não autorizado" >&2; exit 1;; esac;; *.html|nginx.conf) ;; *) echo "Alvo não permitido: $rel" >&2; exit 1;; esac
             [[ "$rel" != /* && "/$rel/" != *"/../"* && "/$rel/" != *"/./"* && "$rel" != *//* && "$rel" != */ ]] || { echo "Caminho inválido: $rel" >&2; exit 1; }
             target="$root/$rel"; parent="$root"; IFS=/ read -ra parts <<< "$rel"
-            for ((i=0;i<${#parts[@]}-1;i++)); do parent="$parent/${parts[$i]}"; [[ ! -L "$parent" && ( ! -e "$parent" || -d "$parent" ) ]] || { echo "Pai symlink inválido: $rel" >&2; exit 1; }; done
+            for ((i=0;i<${#parts[@]}-1;i++)); do parent="$parent/${parts[$i]}"; [[ ! -L "$parent" && ( ! -e "$parent" || ( -d "$parent" && -x "$parent" ) ) ]] || { echo "Pai symlink inválido ou sem travessia: $rel" >&2; exit 1; }; done
             if [ -L "$target" ] || { [ -e "$target" ] && { [ ! -f "$target" ] || [ ! -r "$target" ]; }; }; then
               echo "Alvo preexistente ilegível ou inválido: $rel" >&2; exit 1
             fi
