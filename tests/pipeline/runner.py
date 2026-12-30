@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Executor for workflows inside the isolated DIND harness."""
 import contextlib, io, os, pathlib, re, secrets, subprocess, sys, tempfile, time
-ROOT=pathlib.Path('/repo'); SCENARIOS={1:'deploy-front ok',2:'deploy-front frontbad',3:'deploy-front then rollback-front',4:'rollback-front invalid paths',5:'deploy-back ok',6:'deploy-back back80',7:'deploy-back then rollback-back',8:'rollback-back invalid names',9:'deploy-back fail rename rollback',10:'deploy-back fail run',11:'noci deploy front/back',12:'front unreadable-target guard and unrelated legacy file',13:'front rollback after post-write failure',14:'front backup-copy failure has no site writes or reload',15:'front rollback rejects invalid v1 backups before site changes',16:'front historical backup simulation integrity and real refusal',17:'front non-directory parent refuses before READY and mode parity'}
+ROOT=pathlib.Path('/repo'); SCENARIOS={1:'deploy-front ok',2:'deploy-front frontbad',3:'deploy-front then rollback-front',4:'rollback-front invalid paths',5:'deploy-back ok',6:'deploy-back back80',7:'deploy-back then rollback-back',8:'rollback-back invalid names',9:'deploy-back fail rename rollback',10:'deploy-back fail run',11:'noci deploy front/back',12:'front unreadable-target guard and unrelated legacy file',13:'front rollback after post-write failure',14:'front backup-copy failure has no site writes or reload',15:'front rollback rejects invalid v1 backups before site changes',16:'front historical backup simulation integrity and real refusal',17:'front non-directory parent refuses before READY and mode parity',18:'same SHA/run ID preserves immutable backup',19:'candidate inventory restricts all writes and restore',20:'manual rollback trusted completeness rejects coherent reduction'}
 
 def workflow(name):
  import yaml
@@ -22,7 +22,8 @@ def run_workflow(name,inputs):
  job=workflow(name)
  with tempfile.TemporaryDirectory() as td:
   wd=pathlib.Path(td)/'repo'; fixture.clone(wd); home=pathlib.Path(td)/'home'; temp=pathlib.Path(td)/'temp'; home.mkdir(); temp.mkdir()
-  env=os.environ.copy(); env.update(HOME=str(home),RUNNER_TEMP=str(temp),GITHUB_REPOSITORY='fixture/book-reviews',GITHUB_RUN_ID=f'{int(time.time())}{secrets.token_hex(4)}',VPS_HOST='147.15.74.174',VPS_SSH_KEY='fake-key',PATH='/harness/shims:'+env.get('PATH',''))
+  env=os.environ.copy(); env.update(HOME=str(home),RUNNER_TEMP=str(temp),GITHUB_REPOSITORY='fixture/book-reviews',GITHUB_RUN_ID=inputs.get('_run_id') or f'{int(time.time())}{secrets.token_hex(4)}',VPS_HOST='147.15.74.174',VPS_SSH_KEY='fake-key',PATH='/harness/shims:'+env.get('PATH',''))
+  env['GITHUB_ENV']=str(pathlib.Path(td)/'github-env')
   env.update({k:subst(v,inputs) for k,v in (job.get('env') or {}).items()}); out=[]
   for s in job.get('steps',[]):
    if s.get('uses'): continue
@@ -31,6 +32,9 @@ def run_workflow(name,inputs):
    if not s.get('run'): continue
    e=env.copy(); e.update({k:subst(v,inputs) for k,v in (s.get('env') or {}).items()})
    p=subprocess.run(['bash','-e','-c',s['run']],cwd=wd,env=e,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,timeout=240)
+   if pathlib.Path(env['GITHUB_ENV']).exists():
+    env.update(line.split('=',1) for line in pathlib.Path(env['GITHUB_ENV']).read_text().splitlines())
+   if s.get('name')=='Prepare trusted original commit inventory' and inputs.get('_missing_source'): env['TRUSTED_INVENTORY']=''
    out.append('## '+s.get('name','step')+'\n'+p.stdout)
    if p.returncode: return p.returncode,''.join(out)
   return 0,''.join(out)
@@ -46,7 +50,7 @@ def main():
  for n in selected:
   title=SCENARIOS[n]; print(f'\n=== {n}: {title} ==='); out=''; ok=False
   try:
-   if n in (1,2,3,4,11,12,13,14,15,16,17): vps.reset(shas); before=vps.hashes()
+   if n in (1,2,3,4,11,12,13,14,15,16,17,18,19,20): vps.reset(shas); before=vps.hashes()
    if n==1:
     rc,out=wf('deploy-front',sha=shas['ok'],simulate='false'); check(rc==0,'deploy front falhou'); check('release-ok' in pathlib.Path('/opt/book-reviews/index.html').read_text(),'release-ok ausente'); backups=list(pathlib.Path('/opt').glob('book-reviews-backup-*')); check(backups,'backup ausente'); check((backups[-1]/'files/nginx.conf').is_file() and 'new\tassets/release-extra.txt' in (backups[-1]/'manifest').read_text(),'nginx.conf ou novo alvo ausente no backup'); check(vps.http(80,'/')==200,'HTTP 80')
    elif n==2:
@@ -178,6 +182,54 @@ def main():
     for simulate in ('true','false'):
      rc,o=wf('rollback-front',backup=str(backup),simulate=simulate); out+=o
      check(rc!=0 and 'não diretório em pai' in o and ops.read_text()=='' and siteops.read_text()=='' and vps.hashes()==before_parent,'rollback mode parity failed')
+   elif n==18:
+    def snapshot(b): return {str(p.relative_to(b)):p.read_bytes() for p in b.rglob('*') if p.is_file()}
+    rc,out=wf('deploy-front',sha=shas['ok'],simulate='false',_run_id='immutable1'); check(rc==0,'controle inicial falhou')
+    backup=pathlib.Path('/opt')/f"book-reviews-backup-{shas['ok']}-immutable1"; saved=snapshot(backup)
+    for injected in (False,True):
+     if injected:
+      marker=pathlib.Path('/tmp/harness/fail-copy-second'); marker.write_text('1'); marker.chmod(0o666)
+     current=vps.hashes(); rc,o=wf('deploy-front',sha=shas['ok'],simulate='false',_run_id='immutable1'); out+=o
+     check(rc!=0 and 'Backup já existe' in o and snapshot(backup)==saved and vps.hashes()==current,'rerun modificou ponto anterior/site')
+     if injected: marker.unlink(missing_ok=True)
+    print('  same SHA/run ID: original files/manifest/READY byte-identical; reruns refused, including injected failure')
+   elif n==19:
+    import shutil
+    raw=fixture.run('git','--git-dir=/srv/origin.git','ls-tree','-r','--name-only',shas['ok'])
+    candidates=sorted(p for p in raw.splitlines() if p=='nginx.conf' or ('/' not in p and p.endswith('.html')) or p.startswith(('assets/','admin/')))
+    excluded=[p for p in raw.splitlines() if p.endswith('.html') and p not in candidates]
+    check(excluded,'fixtures/prototypes ausentes')
+    excluded.append('assets/legacy-not-versioned.txt'); saved={}
+    for rel in excluded:
+     p=pathlib.Path('/opt/book-reviews')/rel; p.parent.mkdir(parents=True,exist_ok=True); p.write_bytes(b'untouched outside candidate'); saved[rel]=p.read_bytes()
+    baseline=vps.hashes(); rc,out=wf('deploy-front',sha=shas['ok'],simulate='false'); check(rc==0,'deploy scope failed')
+    b=sorted(pathlib.Path('/opt').glob('book-reviews-backup-*'))[-1]
+    check([line.split('\t')[1] for line in (b/'manifest').read_text().splitlines()]==candidates,'candidate/backup inventory mismatch')
+    check(all((pathlib.Path('/opt/book-reviews')/p).read_bytes()==v for p,v in saved.items()),'out-of-scope write')
+    rc,o=wf('rollback-front',backup=str(b),simulate='false'); out+=o
+    check(rc==0 and vps.hashes()==baseline and all((pathlib.Path('/opt/book-reviews')/p).read_bytes()==v for p,v in saved.items()) and not pathlib.Path('/opt/book-reviews/assets/release-extra.txt').exists(),'out-of-scope restore/delete')
+    print(f'  candidate inventory={len(candidates)}; untouched excluded={len(excluded)}; write/backup/restore parity')
+   elif n==20:
+    import hashlib
+    h=pathlib.Path('/tmp/harness'); h.mkdir(exist_ok=True); h.chmod(0o777)
+    ops=h/'docker-operations'; siteops=h/'site-operations'
+    for p in (ops,siteops): p.write_text(''); p.chmod(0o666)
+    (h/'record-docker-operations').write_text('1'); (h/'record-site-operations').write_text('1')
+    rc,out=wf('deploy-front',sha=shas['ok'],simulate='false'); check(rc==0,'initial deploy failed')
+    b=sorted(pathlib.Path('/opt').glob('book-reviews-backup-*'))[-1]; current=vps.hashes()
+    for simulate in ('true','false'):
+     ops.write_text(''); siteops.write_text(''); rc,o=wf('rollback-front',backup=str(b),simulate=simulate,_missing_source=True); out+=o
+     check(rc!=0 and 'Fonte confiável' in o and ops.read_text()=='' and siteops.read_text()=='' and vps.hashes()==current,'missing source accepted/wrote/reloaded')
+    manifest=(b/'manifest').read_text(); ready=(b/'READY').read_text()
+    lines=manifest.splitlines(True); entry=next(l for l in lines if l.startswith('existing\t')); rel=entry.split('\t')[1]; p=b/'files'/rel; data=p.read_bytes(); p.unlink()
+    reduced=''.join(l for l in lines if l!=entry); (b/'manifest').write_text(reduced); (b/'READY').write_text(f'version=1\ntotal={len(lines)-1}\nmanifest_sha256={hashlib.sha256(reduced.encode()).hexdigest()}\n')
+    for simulate in ('true','false'):
+     ops.write_text(''); siteops.write_text(''); rc,o=wf('rollback-front',backup=str(b),simulate=simulate); out+=o
+     check(rc!=0 and 'não corresponde ao artefato' in o and ops.read_text()=='' and siteops.read_text()=='' and vps.hashes()==current,'coherent reduced inventory accepted/wrote/reloaded')
+    p.write_bytes(data); (b/'manifest').write_text(manifest); (b/'READY').write_text(ready)
+    ops.write_text(''); siteops.write_text(''); rc,o=wf('rollback-front',backup=str(b),simulate='false'); out+=o
+    check(rc==0 and vps.hashes()==before and 'nginx -s reload' in ops.read_text() and siteops.read_text()!='','intact positive control failed')
+    print('  missing/reduced trusted inventory: refused; writes=0 reloads=0; intact positive restores and reloads')
    ok=True; msg='PASS'
   except Exception as e: msg=f'FAIL: {e}'
   report=io.StringIO()
