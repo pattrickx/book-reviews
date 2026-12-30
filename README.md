@@ -35,6 +35,16 @@ python3 -m http.server 8081 --bind 0.0.0.0
 
 Depois abra `http://192.168.0.15:8081/`.
 
+## Testes do front
+
+```bash
+npm ci
+npx playwright install --with-deps chromium
+npm test
+```
+
+Os testes usam um servidor local e API simulada; não acessam a API real. Se `check:assets` falhar, atualize no HTML o hash que o script imprime.
+
 ## Observações
 
 - Área administrativa protegida por sessão. O livro é carregado pela URL completa de afiliado usando `POST /api/affiliate/extract`; publicação bloqueada enquanto o status não for `verified`.
