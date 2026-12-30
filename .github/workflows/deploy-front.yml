@@ -23,9 +23,13 @@ jobs:
     env:
       TARGET_SHA: ${{ inputs.sha }}
       SIMULATE: ${{ inputs.simulate }}
-      VPS_HOST: ${{ vars.VPS_HOST }}
+      VPS_HOST: ${{ secrets.VPS_HOST }}
       VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
     steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: main
+          fetch-depth: 0
       - name: Validate release and CI gates
         env:
           GH_TOKEN: ${{ github.token }}
@@ -41,10 +45,7 @@ jobs:
           done
           [[ "$VPS_HOST" == '147.15.74.174' ]] || { echo 'VPS_HOST ausente ou diferente do host aprovado'; exit 1; }
           [[ -n "$VPS_SSH_KEY" ]] || { echo 'Secret VPS_SSH_KEY ausente'; exit 1; }
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          ref: ${{ inputs.sha }}
-          fetch-depth: 0
+          git checkout --detach "$TARGET_SHA"
       - name: Prepare archive and pinned host key
         run: |
           set -euo pipefail
