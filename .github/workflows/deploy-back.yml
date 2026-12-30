@@ -57,7 +57,7 @@ jobs:
         if: ${{ inputs.simulate }}
         run: |
           set -euo pipefail
-          ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes ubuntu@"$VPS_HOST" 'set -eu; test "$(hostname)" = "instance-20260610-1814"; test -d /opt/book-reviews; test "$(uname -m)" = aarch64; docker inspect book-reviews-backend >/dev/null; docker inspect -f "{{.HostConfig.RestartPolicy.Name}}" book-reviews-backend | grep -Eq "always|unless-stopped"; docker inspect -f "{{range $n, $v := .NetworkSettings.Networks}}{{$n}} {{end}}" book-reviews-backend | grep -q "book-reviews_book-reviews-external"; echo "SIMULAÇÃO: host, arquitetura, backend e rede validados; nenhuma gravação. Faria transferência do código, build ARM64, captura protegida do ambiente ativo, troca atômica preservando o contêiner anterior e verificações HTTP."'
+          ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes ubuntu@"$VPS_HOST" 'set -eu; test "$(hostname)" = "instance-20260610-1814"; test -d /opt/book-reviews; test "$(uname -m)" = aarch64; docker inspect book-reviews-backend >/dev/null; docker inspect -f "{{.HostConfig.RestartPolicy.Name}}" book-reviews-backend | grep -Eq "always|unless-stopped"; docker inspect -f "{{range \$n, \$v := .NetworkSettings.Networks}}{{\$n}} {{end}}" book-reviews-backend | grep -q "book-reviews_book-reviews-external"; echo "SIMULAÇÃO: host, arquitetura, backend e rede validados; nenhuma gravação. Faria transferência do código, build ARM64, captura protegida do ambiente ativo, troca atômica preservando o contêiner anterior e verificações HTTP."'
       - name: Transfer archive and expected digest
         if: ${{ !inputs.simulate }}
         run: |
