@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Livrinho — Reviews de livros</title>
+  <meta name="description" content="Reviews de livros com capas, notas, preços e links de afiliado. Um jeito fofo de descobrir o próximo livro.">
+  <meta name="robots" content="index, follow">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Quicksand:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/style.css?26ff5a1e37c7">
+  <script src="/assets/review-meta.js?69cc78c99eb0" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="logo" href="index.html" aria-label="Livrinho — início">
+        <span class="logo-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
+            <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
+          </svg>
+        </span>
+        Livrinho
+      </a>
+      <nav class="nav" aria-label="Navegação principal">
+        <a class="nav-link active" href="index.html"><span class="nav-label">Início</span></a>
+        <a class="nav-link" href="/admin/reviews/new.html">Escrever review <span class="pill">+</span></a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="wrap hero-grid">
+        <div>
+          <span class="eyebrow"><span class="spark">✦</span> Reviews sinceros, sem filtro</span>
+          <h1>Livros que merecem a sua <span class="highlight">atenção</span> — e um cafezinho ao lado.</h1>
+          <p class="lead">Capas, notas, preços e uma opinião de quem leu de verdade. Escolha pelo carrossel ou explore os livros mais recentes.</p>
+          <div class="hero-actions">
+            <a class="btn btn-primary" href="#livros-recentes">Ver livros recentes</a>
+            <a class="btn btn-ghost" href="/admin/reviews/new.html">Escrever um review</a>
+          </div>
+          <p class="hero-note"><span class="dot"></span> Resenhas independentes de livros</p>
+        </div>
+
+        <div class="carousel-card" aria-label="Carrossel de livros">
+          <div class="carousel-viewport" id="carousel-slides"></div>
+          <div class="carousel-nav">
+            <button class="carousel-btn" type="button" data-action="prev" aria-label="Livro anterior">←</button>
+            <div class="carousel-dots" id="carousel-dots"></div>
+            <button class="carousel-btn" type="button" data-action="next" aria-label="Próximo livro">→</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="livros-recentes">
+      <div class="wrap">
+        <div class="section-head">
+          <div>
+            <h2>Livros recentes</h2>
+            <p>Os reviews que entraram agora, com capa e nota para você decidir.</p>
+          </div>
+          <a class="link-mais" href="/admin/reviews/new.html">Sua opinião também pode aparecer →</a>
+        </div>
+        <div class="book-grid" id="recent-grid" aria-busy="true"></div>
+      </div>
+    </section>
+
+    <section class="wrap">
+      <div class="about-strip">
+        <span class="about-emoji" aria-hidden="true">📖</span>
+        <div>
+          <h2>Leia, clique e descubra</h2>
+          <p>Cada informação da capa e do preço leva ao link de afiliado da Amazon. A nota do revisor é sempre separada da nota da plataforma, para você comparar com calma.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <span class="footer-mark">Livrinho</span>
+      <span>Feito com café, capas e um pouco de rosinha. © 2026</span>
+      <span><a href="/admin/reviews/new.html">Escrever review</a></span>
+    </div>
+  </footer>
+
+  <script src="/assets/app.js?816d4fc1999b" defer></script>
+</body>
+</html>

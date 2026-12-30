@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Editar review — Livrinho (protótipo v2)</title>
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Quicksand:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="icon" type="image/svg+xml" href="../../assets/favicon.svg">
+  <link rel="stylesheet" href="../../assets/style.css?v=7">
+  <link rel="stylesheet" href="comum.css">
+  <link rel="stylesheet" href="editor.css">
+</head>
+<body data-modo="editar">
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="logo" href="https://livrinhos.shrimpdev.com/" aria-label="Livrinho — início">
+        <span class="logo-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg>
+        </span>
+        <span class="logo-texto">Livrinho</span>
+      </a>
+      <nav class="nav" aria-label="Navegação principal">
+        <a class="nav-link nav-inicio" href="https://livrinhos.shrimpdev.com/">Início</a>
+        <a class="nav-link active" data-volta href="lista-reviews.html">Reviews</a>
+        <a class="nav-link" data-so-logado href="escrever-review.html">Escrever<span class="nav-extra"> review</span></a>
+        <button class="nav-link" data-so-logado data-sair type="button">Sair</button>
+        <button class="nav-link" data-so-visitante data-entrar type="button">Entrar</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap"></main>
+  <div class="toast" id="toast" role="status" hidden></div>
+
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <span class="footer-mark">Livrinho</span>
+      <span>Livrinho — Reviews de livros.</span>
+      <span><a href="https://livrinhos.shrimpdev.com/">Voltar para o início</a></span>
+    </div>
+  </footer>
+
+  <div class="proto">
+    <div class="wrap">
+      <span>Protótipo com dados de exemplo.</span>
+      <b>Usar link de:</b>
+      <button type="button" data-link="EXEMPLO101">livro completo</button>
+      <button type="button" data-link="EXEMPLO102">livro com dados faltando</button>
+      <button type="button" data-link="EXEMPLO999">busca que falha</button>
+      <b>Ver como:</b>
+      <button type="button" data-proto="sessao=logado">logado</button>
+      <button type="button" data-proto="sessao=visitante">visitante</button>
+      <b>Estado:</b>
+      <button type="button" data-proto="estado=">edição</button>
+      <button type="button" data-proto="estado=falha">erro ao salvar</button>
+      <button type="button" data-restaurar>desfazer minhas edições</button>
+    </div>
+  </div>
+
+  <script src="../../assets/review-meta.js?v=2"></script>
+  <script src="exemplo.js"></script>
+  <script src="editor.js"></script>
+</body>
+</html>

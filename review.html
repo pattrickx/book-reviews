@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Review — Livrinho</title>
+  <meta name="description" content="Página de review com capa fixa, nota do revisor, nota e avaliações da Amazon, preços e links de afiliado.">
+  <meta name="robots" content="index, follow">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Quicksand:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+  <link rel="stylesheet" href="/assets/style.css?26ff5a1e37c7">
+  <script src="/assets/review-meta.js?69cc78c99eb0" defer></script>
+  <!-- LB-7: metadados on-page são injetados por assets/seo.js a partir do livro
+       renderizado. Páginas públicas usam index/follow; rascunhos e 404 usam noindex. -->
+  <script src="assets/seo.js?v=1" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="logo" href="index.html" aria-label="Livrinho — início">
+        <span class="logo-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
+            <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
+          </svg>
+        </span>
+        Livrinho
+      </a>
+      <nav class="nav" aria-label="Navegação principal">
+        <a class="nav-link" href="index.html"><span class="nav-label">Início</span></a>
+        <a class="nav-link" href="/admin/reviews/new.html">Escrever review</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <div class="wrap">
+      <div class="breadcrumb" style="padding-top:28px;">
+        <a href="index.html">Início</a><span class="sep">/</span><span data-breadcrumb-book>Carregando…</span>
+      </div>
+
+      <div class="review-layout">
+        <aside class="aside-left" aria-label="Informações do livro">
+          <a class="info-box cover-box" data-affiliate data-book-cover aria-label="Ver o livro na Amazon"></a>
+          <a class="info-box author-score" data-affiliate data-author-score aria-label="Nota do revisor"></a>
+          <a class="info-box amazon-box" data-affiliate data-amazon-box aria-label="Nota e avaliações na Amazon"></a>
+          <a class="info-box price-box" data-affiliate data-price-box aria-label="Preço e link de afiliado"></a>
+        </aside>
+
+        <article class="review-body">
+          <h1 data-review-title>Carregando review…</h1>
+          <p class="review-meta">
+            <span data-review-author data-role="review-author"></span>
+            <span class="sep-dot" aria-hidden="true"></span>
+            <span data-book-author data-role="book-author"></span>
+            <span class="sep-dot" aria-hidden="true"></span>
+            <span data-review-date></span>
+          </p>
+          <p class="review-meta review-meta--neutral" data-author-note data-role="book-author-neutral" hidden>
+            Autor do livro não informado
+          </p>
+          <div class="review-text" data-review-text></div>
+          <div class="cta-row" data-cta-row>
+            <a class="btn btn-primary" data-cta target="_blank" rel="sponsored nofollow noopener">Comprar na Amazon</a>
+            <a class="btn btn-ghost" href="/admin/reviews/new.html">Escrever um review</a>
+          </div>
+        </article>
+
+        <aside class="sidebar" aria-label="Outros livros recentes" data-sidebar></aside>
+      </div>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <span class="footer-mark">Livrinho</span>
+      <span>Livrinho — Reviews de livros.</span>
+      <span><a href="index.html">Voltar para o início</a></span>
+    </div>
+  </footer>
+
+  <script src="/assets/app.js?816d4fc1999b" defer></script>
+</body>
+</html>

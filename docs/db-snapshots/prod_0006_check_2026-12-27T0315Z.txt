@@ -1,0 +1,31 @@
+# comando: docker run postgres:16-alpine psql -h aws-0-us-west-2.pooler.supabase.com -p 5432 -U schema_reader.vwcypbhehubkiryfetqx -d postgres (queries abaixo)
+# data UTC: 2026-12-27T03:17:15Z
+## constraint books.extraction_status
+            conname            |                                              pg_get_constraintdef                                              
+-------------------------------+----------------------------------------------------------------------------------------------------------------
+ books_extraction_status_check | CHECK ((extraction_status = ANY (ARRAY['pending'::text, 'verified'::text, 'no_offer'::text, 'failed'::text])))
+(1 row)
+
+## colunas reviews (extraction_status deve sumir)
+   column_name   |        data_type         | is_nullable 
+-----------------+--------------------------+-------------
+ id              | uuid                     | NO
+ slug            | text                     | NO
+ book_title      | text                     | NO
+ asin            | text                     | NO
+ reviewer_rating | integer                  | NO
+ affiliate_url   | text                     | YES
+ source          | text                     | NO
+ status          | text                     | NO
+ created_at      | timestamp with time zone | YES
+ book_id         | uuid                     | YES
+ author_id       | uuid                     | YES
+ affiliate_tag   | text                     | YES
+(12 rows)
+
+## contagem reviews
+ count 
+-------
+     0
+(1 row)
+

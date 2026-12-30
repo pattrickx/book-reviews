@@ -1,0 +1,140 @@
+"""Modelos Pydantic da API de reviews (fonte única)."""
+import re
+from typing import List, Optional
+
+from pydantic import BaseModel, Field, field_validator
+
+
+class BookMetadata(BaseModel):
+    """Dados do LIVRO. null = não há dado; nunca preencher com 0 ou texto padrão."""
+
+    book_author: Optional[str] = None
+    book_year: Optional[int] = None
+    book_isbn: Optional[str] = None
+    book_genre: Optional[str] = None
+
+
+class ReviewBase(BaseModel):
+    book_title: str = Field(..., min_length=1, max_length=200)
+    asin: str = Field(..., min_length=1, max_length=20)  # ASIN da Amazon
+    reviewer_rating: int = Field(..., ge=0, le=5)
+    affiliate_url: Optional[str] = Field(None, max_length=2048)
+    source: str = Field(..., min_length=1)  # 'creators' ou 'manual'
+    review_title: Optional[str] = Field(None, max_length=200)  # título do review (0007)
+    review_body: Optional[str] = Field(None, max_length=20000)  # texto do review (0007)
+
+    @field_validator("source")
+    @classmethod
+    def source_must_be_valid(cls, v: str) -> str:
+        if v not in ("creators", "manual"):
+            raise ValueError("source deve ser 'creators' ou 'manual'")
+        return v
+
+
+class ReviewCreate(ReviewBase, BookMetadata):
+    book_author: Optional[str] = Field(None, max_length=300)
+    book_year: Optional[int] = Field(None, ge=1450, le=2100)
+    book_isbn: Optional[str] = Field(None, max_length=20)
+    book_genre: Optional[str] = Field(None, max_length=100)
+    image_url: Optional[str] = Field(None, max_length=2048)  # capa por URL https (sem upload)
+
+    @field_validator("book_author", "book_year", "book_isbn", "book_genre", "image_url", mode="before")
+    @classmethod
+    def blank_is_null(cls, v):
+        if isinstance(v, str):
+            v = v.strip()
+        return None if v == "" else v
+
+    @field_validator("book_isbn")
+    @classmethod
+    def isbn_format(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return None
+        limpo = v.replace("-", "").replace(" ", "").upper()
+        if not re.fullmatch(r"\d{9}[\dX]|\d{13}", limpo):
+            raise ValueError("isbn deve ter 10 ou 13 dígitos")
+        return limpo
+
+    @field_validator("image_url")
+    @classmethod
+    def image_url_https(cls, v: Optional[str]) -> Optional[str]:
+        if v is not None and not v.startswith("https://"):
+            raise ValueError("image_url deve começar com https://")
+        return v
+
+    @field_validator("affiliate_url")
+    @classmethod
+    def affiliate_url_must_be_purchase_link(cls, v: Optional[str]) -> Optional[str]:
+        # LB-13: CTA é sempre o link completo com a tag do usuário; URL limpa é recusada.
+        if v is None or v.strip() == "":
+            return None
+        from affiliate.links import LinkError, purchase_link
+
+        try:
+            return purchase_link(v)
+        except LinkError as erro:
+            raise ValueError(str(erro)) from None
+
+
+class Review(ReviewBase, BookMetadata):
+    id: str
+    slug: str
+    created_at: str
+    affiliate_tag: Optional[str] = None  # derivada de affiliate_url no servidor
+    status: Optional[str] = None  # draft | published (aditivo: LB-9)
+    # Só leitura (GET público). null = não há dado persistido; nunca preencher com 0.
+    image_url: Optional[str] = None  # books.image_url (por book_id; senão asin)
+    price_current: Optional[float] = None  # books.price_current
+    price_previous: Optional[float] = None  # books.price_previous
+    discount_pct: Optional[float] = None  # books.discount_pct
+    author_name: Optional[str] = None  # authors.name: quem escreveu a REVIEW, não o autor do livro
+
+    model_config = {"from_attributes": True}
+
+
+class LoginRequest(BaseModel):
+    password: str = Field(..., min_length=1, max_length=512)
+
+
+class LoginResponse(BaseModel):
+    ok: bool = True
+
+
+class ReviewDeleteResponse(BaseModel):
+    slug: str
+    deleted: bool = True
+
+
+class BookDeleteResponse(BaseModel):
+    asin: str
+    deleted: bool = True
+
+
+class ReviewList(BaseModel):
+    items: List[Review]
+    total: int
+    page: int
+    last_page: int
+
+
+class AffiliateExtractRequest(BaseModel):
+    url: str = Field(..., min_length=8, max_length=2048)  # link curto enviado pelo usuário
+
+
+class AffiliateProduct(BookMetadata):
+    asin: str
+    name: str
+    image_url: str
+    current_price: float
+    previous_price: Optional[float] = None
+    discount_pct: Optional[float] = None
+    affiliate_url: str
+    affiliate_tag: Optional[str] = None  # tag do link enviado; a mesma usada em affiliate_url
+
+
+class AffiliateExtractResponse(BaseModel):
+    status: str  # verified | pending (scraping da URL limpa; sem preço/503 = pending)
+    reason: str
+    asin: Optional[str] = None
+    tag: Optional[str] = None
+    product: Optional[AffiliateProduct] = None

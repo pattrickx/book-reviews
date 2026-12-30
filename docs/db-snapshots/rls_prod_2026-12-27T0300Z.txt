@@ -1,0 +1,4 @@
+affiliate_links|t|f
+authors|t|f
+books|t|f
+reviews|t|f

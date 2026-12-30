@@ -1,0 +1,52 @@
+version: "3.8"
+
+services:
+  # ── FastAPI Backend ────────────────────────────────────────────────
+  backend:
+    build:
+      context: .
+      dockerfile: app/Dockerfile.fastapi
+    image: book-reviews-backend:latest
+    container_name: book-reviews-backend
+    restart: unless-stopped
+    expose:
+      - "8000"
+    environment:
+      - SUPABASE_URL=${SUPABASE_URL}
+      - SUPABASE_SERVICE_ROLE_KEY=${SUPABASE_SERVICE_ROLE_KEY}
+      - SESSION_SECRET=${SESSION_SECRET}
+      - ADMIN_PASSWORD_HASH=${ADMIN_PASSWORD_HASH}
+    networks:
+      - book-reviews-external
+    healthcheck:
+      test: ["CMD", "python", "-c", "import sys, urllib.request; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=4).status == 200 else 1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  # ── Simple Static Site (no Certbot for local dev) ──────────────────
+  web:
+    image: nginx:alpine
+    container_name: book-reviews-web
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./:/usr/share/nginx/html:rw
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+    networks:
+      - book-reviews-external
+    depends_on:
+      - backend
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost/"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
+networks:
+  book-reviews-external:
+    driver: bridge

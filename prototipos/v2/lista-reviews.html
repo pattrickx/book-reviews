@@ -1,0 +1,784 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Todos os reviews — Livrinho (protótipo v2)</title>
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Quicksand:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="icon" type="image/svg+xml" href="../../assets/favicon.svg">
+  <link rel="stylesheet" href="../../assets/style.css?v=7">
+  <link rel="stylesheet" href="comum.css">
+  <style>
+    .wrap { max-width: 1376px; }
+
+    .lista-head { padding: 28px 0 22px; }
+    .lista-head h1 { margin: 18px 0 8px; font-size: clamp(1.9rem, 3.6vw, 2.7rem); }
+    .lista-head p { margin: 0; color: var(--muted-texto); max-width: 64ch; }
+
+    /* Busca e ordenação */
+    .filtros { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+    .busca { position: relative; flex: 1 1 380px; }
+    .busca > svg {
+      position: absolute; left: 18px; top: 50%; width: 20px; height: 20px;
+      transform: translateY(-50%); color: var(--rosa-texto); pointer-events: none;
+    }
+    .busca input {
+      width: 100%; height: 54px; padding: 0 52px 0 50px; font-family: inherit; font-size: 1rem; font-weight: 600; color: var(--ink);
+      background: var(--paper); border: 2px solid var(--borda); border-radius: 999px;
+      box-shadow: var(--sombra-soft); outline: none; appearance: none; transition: border-color 0.2s, box-shadow 0.2s;
+    }
+    .busca input::placeholder { color: var(--muted-texto); font-weight: 500; opacity: 1; }
+    .busca input::-webkit-search-cancel-button { display: none; }
+    .busca input:focus { border-color: var(--rosa-texto); box-shadow: 0 0 0 4px rgba(242, 167, 184, 0.3); }
+    .busca-limpar {
+      position: absolute; right: 5px; top: 5px; width: 44px; height: 44px; display: grid; place-items: center;
+      border: 0; border-radius: 50%; background: none; color: var(--muted-texto); cursor: pointer;
+    }
+    .busca-limpar:hover { background: var(--rosa-fundo); color: var(--rosa-texto); }
+    .busca-limpar svg { width: 18px; height: 18px; }
+
+    .escopo { display: flex; padding: 3px; background: var(--paper); border: 2px solid var(--borda); border-radius: 999px; }
+    .escopo label { position: relative; flex: 1 1 auto; }
+    .escopo input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+    .escopo span {
+      display: grid; place-items: center; min-height: 44px; padding: 0 17px; border-radius: 999px;
+      font-size: 0.9rem; font-weight: 700; color: var(--muted-texto); white-space: nowrap; transition: background 0.2s, color 0.2s;
+    }
+    .escopo label:hover span { color: var(--rosa-texto); }
+    .escopo input:checked + span { background: var(--rosa-fundo); color: var(--rosa-texto); }
+    .escopo input:focus-visible + span { outline: 3px solid var(--rosa-texto); outline-offset: 1px; }
+
+    .seletor { position: relative; min-width: 0; }
+    .seletor svg {
+      position: absolute; right: 14px; top: 50%; width: 16px; height: 16px;
+      transform: translateY(-50%); pointer-events: none; color: var(--rosa-texto);
+    }
+    .seletor select {
+      height: 48px; padding: 0 38px 0 18px; border-radius: 999px; background: var(--paper);
+      font-weight: 600; font-size: 0.95rem; appearance: none; text-overflow: ellipsis; cursor: pointer;
+    }
+    .ordem { display: none; gap: 10px; flex: 1 1 100%; }
+    .ordem .seletor { flex: 1 1 auto; }
+    .ordem-dir {
+      flex: 0 0 auto; height: 48px; padding: 0 16px; display: inline-flex; align-items: center; gap: 8px;
+      border: 2px solid var(--borda); border-radius: 999px; background: var(--paper);
+      font: inherit; font-size: 0.9rem; font-weight: 700; color: var(--rosa-texto); cursor: pointer; white-space: nowrap;
+    }
+    .ordem-dir svg { width: 14px; height: 14px; }
+    .ordem-dir.desc svg { transform: rotate(180deg); }
+
+    .resumo { margin: 20px 4px 12px; font-size: 0.92rem; color: var(--muted-texto); scroll-margin-top: 96px; }
+    .resumo:focus { outline: none; }
+    .resumo b { color: var(--ink); }
+
+    /* Tabela */
+    .lista-painel {
+      background: var(--paper); border: 2px solid var(--borda); border-radius: var(--raio);
+      box-shadow: var(--sombra-soft); overflow: hidden;
+    }
+    .lista { width: 100%; border-collapse: collapse; table-layout: fixed; }
+    .lista th { padding: 0; text-align: left; background: #fff1f4; border-bottom: 2px solid var(--borda); }
+    .lista th button {
+      width: 100%; min-height: 50px; padding: 0 9px; display: flex; align-items: center; gap: 5px;
+      border: 0; background: none; font: inherit; font-size: 0.82rem; font-weight: 700;
+      color: var(--muted-texto); cursor: pointer; white-space: nowrap;
+    }
+    .lista th:first-child button { padding-left: 20px; }
+    .lista th button:hover { color: var(--rosa-texto); background: var(--rosa-fundo); }
+    .lista th button:focus-visible { outline-offset: -4px; border-radius: 12px; }
+    .lista th svg { width: 13px; height: 13px; flex: 0 0 auto; opacity: 0; transition: transform 0.2s, opacity 0.2s; }
+    .lista th button:hover svg { opacity: 0.55; }
+    .lista th[aria-sort] button { color: var(--rosa-texto); background: var(--rosa-fundo); }
+    .lista th[aria-sort] svg { opacity: 1; }
+    .lista th[aria-sort="descending"] svg { transform: rotate(180deg); }
+
+    .col-livro { width: 19%; }
+    .col-autor { width: 9.5%; }
+    .col-review { width: 25.9%; }
+    .col-genero { width: 9.6%; }
+    .col-nota { width: 6.5%; }
+    .col-ano { width: 5.5%; }
+    .col-preco { width: 7%; }
+    .col-desconto { width: 8.3%; }
+    .col-data { width: 8.7%; }
+
+    .lista tbody tr { position: relative; transition: background 0.15s; }
+    .lista tbody tr + tr td { border-top: 1px dashed var(--borda); }
+    .lista tbody tr:hover { background: #fff6f8; }
+    .lista td { position: relative; padding: 14px 9px; font-size: 0.9rem; line-height: 1.35; vertical-align: middle; font-variant-numeric: tabular-nums; }
+    .lista td:first-child { position: static; padding-left: 20px; }
+    .lista td.ordenada { font-weight: 700; }
+    .lista td.salvando { opacity: 0.5; }
+
+    .livro-celula { display: flex; align-items: center; gap: 14px; min-width: 0; }
+    .livro-celula .cover-wrap { flex: 0 0 54px; width: 54px; height: 80px; border-radius: 8px; box-shadow: 0 6px 14px rgba(90, 57, 66, 0.2); }
+    .livro-celula .cover-fallback { font-size: 1rem; padding: 4px; color: var(--ink); text-shadow: none; }
+    .livro-link { min-width: 0; overflow-wrap: break-word; font-size: 0.98rem; font-weight: 700; line-height: 1.25; text-decoration: none; }
+    .livro-link:hover, .clicavel tr:hover .livro-link { color: var(--rosa-texto); }
+    .clicavel .livro-link::after { content: ""; position: absolute; inset: 0; z-index: 1; }
+    .clicavel .livro-link:focus-visible { outline: none; }
+    .clicavel .livro-link:focus-visible::after { outline: 3px solid var(--rosa-texto); outline-offset: -4px; border-radius: 14px; }
+
+    .review-nome { margin: 0; font-weight: 700; line-height: 1.3; }
+    .review-trecho {
+      margin: 3px 0 0; font-size: 0.86rem; font-weight: 500; color: var(--muted-texto);
+      display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+    }
+    .review-editar {
+      display: inline-flex; align-items: center; gap: 6px; margin-top: 4px; padding: 4px 0;
+      font-size: 0.84rem; font-weight: 700; color: var(--rosa-texto); text-decoration: none;
+    }
+    .review-editar:hover { text-decoration: underline; text-underline-offset: 3px; }
+    .review-editar svg { width: 14px; height: 14px; }
+
+    mark { background: #ffe1a3; color: inherit; border-radius: 4px; padding: 0 1px; }
+    .ausente { color: var(--muted-texto); }
+    .desconto {
+      display: inline-block; padding: 3px 9px; border-radius: 999px;
+      background: var(--rosa-fundo); color: var(--rosa-texto); font-weight: 700; font-size: 0.84rem;
+    }
+    .nota { display: inline-flex; vertical-align: middle; align-items: center; gap: 4px; font-weight: 700; white-space: nowrap; }
+    .nota svg { width: 17px; height: 17px; color: var(--dourado); }
+    .nota small { font-size: 0.8rem; font-weight: 600; color: var(--muted-texto); }
+
+    /* Edição na própria tabela */
+    .editavel {
+      display: inline-block; max-width: calc(100% + 12px); margin: -5px -6px; padding: 5px 6px; border: 0; border-radius: 10px; background: none;
+      font: inherit; color: inherit; text-align: left; cursor: pointer; overflow-wrap: break-word;
+    }
+    .editavel > .valor { text-decoration: underline dotted 1.5px var(--rosa-esc); text-underline-offset: 4px; }
+    .editavel .nota { border-bottom: 1.5px dotted var(--rosa-esc); }
+    .editavel:hover { background: var(--rosa-fundo); color: var(--rosa-texto); }
+    .editavel .vazio { font-weight: 600; color: var(--rosa-texto); }
+
+    .editor textarea, .editor input {
+      display: block; width: 100%; min-height: 0; padding: 8px 10px; border: 2px solid var(--rosa-texto); border-radius: 12px;
+      background: #fff; font: inherit; font-weight: 600; line-height: 1.35; resize: none; overflow: hidden;
+    }
+    .editor textarea:focus, .editor input:focus { outline: none; border-color: var(--rosa-texto); }
+    .editor small { display: block; margin-top: 4px; font-size: 0.76rem; font-weight: 500; color: var(--muted-texto); }
+    .editor-genero {
+      position: absolute; left: 0; top: 50%; z-index: 3; width: 200px; padding: 8px; transform: translateY(-50%);
+      background: var(--paper); border-radius: 18px; box-shadow: 0 12px 30px rgba(90, 57, 66, 0.24);
+    }
+
+    .nota-pop {
+      position: fixed; inset: auto; margin: 0; padding: 6px; border: 0; border-radius: 18px;
+      background: var(--paper); box-shadow: 0 12px 30px rgba(90, 57, 66, 0.28);
+    }
+    .nota-pop:popover-open { display: flex; }
+    .nota-pop button {
+      width: 44px; height: 44px; display: grid; place-items: center; border: 0; border-radius: 12px; background: none; color: #dcc0c6; cursor: pointer;
+    }
+    .nota-pop svg { width: 28px; height: 28px; }
+    .nota-pop button.cheia { color: var(--dourado); }
+
+    /* Paginação */
+    .paginacao { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 24px; margin-top: 18px; }
+    .por-pagina { display: flex; align-items: center; gap: 10px; font-size: 0.92rem; color: var(--muted-texto); }
+    .paginas { display: flex; align-items: center; gap: 4px; }
+    .paginas button {
+      min-width: 44px; height: 44px; padding: 0 12px; border: 0; border-radius: 999px; background: none;
+      font: inherit; font-size: 0.92rem; font-weight: 700; color: var(--ink); cursor: pointer;
+    }
+    .paginas button:hover:not(:disabled) { background: var(--rosa-fundo); color: var(--rosa-texto); }
+    .paginas button[aria-current] { background: var(--rosa-texto); color: #fff; }
+    .paginas button:disabled { color: #b79aa1; cursor: default; }
+    .paginas .pulo { width: 24px; text-align: center; color: var(--muted-texto); }
+    .paginas .onde { display: none; padding: 0 8px; font-size: 0.92rem; color: var(--muted-texto); }
+
+    .aviso-preco { margin: 16px 4px 0; font-size: 0.82rem; color: var(--muted-texto); }
+
+    .osso { display: block; height: 13px; border-radius: 999px; background: var(--rosa-fundo); animation: pulso 1.3s ease-in-out infinite alternate; }
+    .osso + .osso { margin-top: 9px; }
+    .osso-capa { flex: 0 0 54px; width: 54px; height: 80px; border-radius: 8px; }
+    @keyframes pulso { to { opacity: 0.45; } }
+
+    @media (max-width: 1239px) {
+      .ordem { display: flex; }
+      .lista, .lista tbody { display: block; }
+      .lista thead { display: none; }
+      .lista tbody tr { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 14px; padding: 18px 20px 18px 112px; min-height: 144px; }
+      .lista tbody tr + tr { border-top: 1px dashed var(--borda); }
+      .lista tbody tr + tr td { border-top: 0; }
+      .lista td, .lista td:first-child { width: auto; padding: 0; font-size: 0.88rem; }
+      .lista td.col-livro, .lista td.col-autor, .lista td.col-review { flex: 0 0 100%; min-width: 0; }
+      .lista td.vazia { display: none; }
+      .lista td.ordenada { color: var(--rosa-texto); }
+      .livro-celula { display: block; }
+      .livro-celula .cover-wrap, .osso-capa { position: absolute; left: 20px; top: 18px; width: 74px; height: 109px; }
+      .livro-link { font-size: 1.05rem; }
+      .lista td.col-autor { font-weight: 600; }
+      .lista td.col-nota { order: 1; }
+      .lista td.col-genero { order: 2; }
+      .lista td.col-preco { order: 3; }
+      .lista td.col-desconto { order: 4; }
+      .lista td.col-ano { order: 5; }
+      .lista td.col-data { order: 6; }
+      .lista td.col-review { order: 7; margin-top: 6px; }
+      .desconto { padding: 1px 9px; }
+      .editavel { min-height: 44px; }
+      .review-editar { min-height: 44px; margin-top: 0; }
+    }
+
+    @media (max-width: 640px) {
+      .lista-head { padding: 20px 0 18px; }
+      .lista-head h1 { margin-top: 12px; }
+      .busca, .escopo { flex: 1 1 100%; }
+      .busca input { padding-left: 46px; }
+      .escopo span { padding: 0 10px; }
+      .lista tbody tr { padding: 16px 14px 14px 100px; }
+      .livro-celula .cover-wrap, .osso-capa { left: 14px; top: 16px; width: 70px; height: 104px; }
+      .paginacao { flex-direction: column; }
+      .paginas .numero, .paginas .pulo { display: none; }
+      .paginas .onde { display: block; }
+    }
+
+    @media (max-width: 380px) {
+      .ordem { gap: 8px; }
+      .ordem select { padding: 0 30px 0 14px; font-size: 0.88rem; }
+      .ordem .seletor svg { right: 11px; }
+      .ordem-dir { padding: 0 12px; gap: 5px; font-size: 0.86rem; }
+    }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="logo" href="https://livrinhos.shrimpdev.com/" aria-label="Livrinho — início">
+        <span class="logo-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg>
+        </span>
+        <span class="logo-texto">Livrinho</span>
+      </a>
+      <nav class="nav" aria-label="Navegação principal">
+        <a class="nav-link nav-inicio" href="https://livrinhos.shrimpdev.com/">Início</a>
+        <a class="nav-link active" href="lista-reviews.html" aria-current="page">Reviews</a>
+        <a class="nav-link" data-so-logado href="escrever-review.html">Escrever<span class="nav-extra"> review</span></a>
+        <button class="nav-link" data-so-logado data-sair type="button">Sair</button>
+        <button class="nav-link" data-so-visitante data-entrar type="button">Entrar</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div class="lista-head">
+      <nav class="breadcrumb" aria-label="Você está em">
+        <a href="https://livrinhos.shrimpdev.com/">Início</a><span class="sep" aria-hidden="true">/</span><span aria-current="page">Reviews</span>
+      </nav>
+      <h1>Todos os reviews</h1>
+      <p data-so-visitante>Encontre um review pelo livro ou pelo título e coloque a lista na ordem que ajuda você a escolher.</p>
+      <p data-so-logado>Clique no título do review, no gênero ou na nota para editar aqui mesmo. Para mudar o texto e os dados do livro, use “Editar review”.</p>
+    </div>
+
+    <form class="filtros" id="filtros" role="search">
+      <div class="busca">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.800-3.800"></path></svg>
+        <label class="sr-only" for="busca">Buscar reviews</label>
+        <input id="busca" name="q" type="search" autocomplete="off" spellcheck="false" maxlength="120">
+        <button class="busca-limpar" id="limpar" type="button" aria-label="Limpar busca" hidden>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg>
+        </button>
+      </div>
+      <div class="escopo" role="radiogroup" aria-label="Buscar em">
+        <label><input type="radio" name="em" value="tudo" checked><span>Tudo</span></label>
+        <label><input type="radio" name="em" value="livro"><span>Livro</span></label>
+        <label><input type="radio" name="em" value="review"><span>Título do review</span></label>
+      </div>
+      <div class="ordem">
+        <div class="seletor">
+          <label class="sr-only" for="ordenar">Ordenar por</label>
+          <select id="ordenar"></select>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
+        </div>
+        <button class="ordem-dir" id="direcao" type="button"></button>
+      </div>
+    </form>
+
+    <p class="resumo" id="resumo" role="status" tabindex="-1"></p>
+    <div class="lista-painel" id="painel"></div>
+
+    <div class="paginacao" id="paginacao" hidden>
+      <div class="por-pagina">
+        <label for="por">Mostrar</label>
+        <div class="seletor">
+          <select id="por"></select>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
+        </div>
+        <span>por página</span>
+      </div>
+      <nav class="paginas" id="paginas" aria-label="Páginas"></nav>
+    </div>
+
+    <p class="aviso-preco" id="aviso-preco">Preços e descontos foram capturados na Amazon quando o livro foi cadastrado e podem ter mudado.</p>
+  </main>
+
+  <div class="nota-pop" id="nota-pop" popover role="group" aria-label="Nota do review"></div>
+  <datalist id="generos"></datalist>
+  <div class="toast" id="toast" role="status" hidden></div>
+
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <span class="footer-mark">Livrinho</span>
+      <span>Livrinho — Reviews de livros.</span>
+      <span><a href="https://livrinhos.shrimpdev.com/">Voltar para o início</a></span>
+    </div>
+  </footer>
+
+  <div class="proto">
+    <div class="wrap">
+      <span>Protótipo com dados de exemplo.</span>
+      <b>Ver como:</b>
+      <button type="button" data-proto="sessao=logado">logado</button>
+      <button type="button" data-proto="sessao=visitante">visitante</button>
+      <b>Estado:</b>
+      <button type="button" data-proto="estado=">lista</button>
+      <button type="button" data-proto="estado=carregando">carregando</button>
+      <button type="button" data-proto="estado=vazio">sem reviews</button>
+      <button type="button" data-proto="estado=erro">erro ao carregar</button>
+      <button type="button" data-proto="estado=falha">erro ao salvar</button>
+      <button type="button" data-restaurar>desfazer minhas edições</button>
+    </div>
+  </div>
+
+  <script src="../../assets/review-meta.js?v=2"></script>
+  <script src="exemplo.js"></script>
+  <script>
+  (function () {
+    "use strict";
+
+    const Meta = window.LivrinhoMeta;
+    const { logado, simulado, gravar, toast } = window.Exemplo;
+    const esc = Meta.escapeHTML;
+    const $ = (id) => document.getElementById(id);
+
+    const POR_PAGINA = [10, 20, 30, 50, 100];
+    const POR_PADRAO = 20;
+    const TITULO_MAX = 160;
+
+    /* ---------- Ordenação ---------- */
+
+    // Dos preços, e não de discount_pct: arredondar 36,46 duas vezes daria 37.
+    const descontoDe = (b) => b.pricePrevious > b.priceCurrent && b.priceCurrent != null ? Math.round((1 - b.priceCurrent / b.pricePrevious) * 100) : 0;
+
+    const AZ = ["A → Z", "Z → A"];
+    const COLUNAS = {
+      livro:    { rotulo: "Livro", valor: (b) => b.title, inicial: 1, dir: AZ },
+      autor:    { rotulo: "Autor", valor: (b) => b.bookAuthor, inicial: 1, dir: AZ },
+      review:   { rotulo: "Review", frase: "título do review", valor: (b) => b.reviewTitle, inicial: 1, dir: AZ },
+      genero:   { rotulo: "Gênero", valor: (b) => b.bookGenre, inicial: 1, dir: AZ },
+      nota:     { rotulo: "Nota", valor: (b) => b.reviewerRating, inicial: -1, dir: ["Menor", "Maior"] },
+      ano:      { rotulo: "Ano", valor: (b) => b.bookYear, inicial: -1, dir: ["Mais antigo", "Mais novo"] },
+      preco:    { rotulo: "Preço", valor: (b) => b.priceCurrent, inicial: 1, dir: ["Menor", "Maior"] },
+      desconto: { rotulo: "Desconto", valor: (b) => descontoDe(b) || null, inicial: -1, dir: ["Menor", "Maior"] },
+      data:     { rotulo: "Publicado", frase: "publicação", valor: (b) => b.createdAt, inicial: -1, dir: ["Mais antigo", "Mais recente"] }
+    };
+    const comparador = new Intl.Collator("pt-BR", { sensitivity: "base", numeric: true });
+    const semValor = (v) => v == null || v === "";
+
+    function ordenar(lista) {
+      const valor = COLUNAS[estado.ordem].valor;
+      return lista.slice().sort(function (a, b) {
+        const x = valor(a), y = valor(b);
+        // Sem dado fica sempre no fim, nas duas direções.
+        if (semValor(x) !== semValor(y)) return semValor(x) ? 1 : -1;
+        const d = semValor(x) ? 0 : typeof x === "number" ? x - y : comparador.compare(x, y);
+        return d * estado.dir || comparador.compare(a.title, b.title);
+      });
+    }
+
+    /* ---------- Busca ---------- */
+
+    // Dobra caractere a caractere para manter os índices iguais aos do texto original.
+    const dobrar = (texto) => Array.from(texto, function (c) {
+      const s = c.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+      return s.length === c.length ? s : c;
+    }).join("");
+    const termos = () => dobrar(estado.q.normalize("NFC")).split(/\s+/).filter(Boolean);
+
+    function filtrar(lista) {
+      const ts = termos();
+      if (!ts.length) return lista;
+      return lista.filter(function (b) {
+        const campos = { tudo: [b.title, b.bookAuthor, b.reviewTitle], livro: [b.title, b.bookAuthor], review: [b.reviewTitle] }[estado.em];
+        const alvo = dobrar(campos.join("\n"));
+        return ts.every((t) => alvo.includes(t));
+      });
+    }
+
+    function destacar(texto, campo) {
+      const ts = estado.em === "tudo" || estado.em === campo ? termos() : [];
+      const base = dobrar(texto);
+      const marcas = new Array(texto.length).fill(false);
+      ts.forEach(function (t) {
+        for (let i = base.indexOf(t); i !== -1; i = base.indexOf(t, i + t.length)) marcas.fill(true, i, i + t.length);
+      });
+      let html = "";
+      for (let i = 0; i < texto.length;) {
+        let f = i;
+        while (f < texto.length && marcas[f] === marcas[i]) f++;
+        const parte = esc(texto.slice(i, f));
+        html += marcas[i] ? "<mark>" + parte + "</mark>" : parte;
+        i = f;
+      }
+      return html;
+    }
+
+    /* ---------- Estado na URL ---------- */
+
+    const url = new URLSearchParams(location.search);
+    const estado = {
+      q: url.get("q") || "",
+      em: ["livro", "review"].includes(url.get("em")) ? url.get("em") : "tudo",
+      ordem: Object.hasOwn(COLUNAS, url.get("ordem")) ? url.get("ordem") : "data",
+      por: POR_PAGINA.includes(Number(url.get("por"))) ? Number(url.get("por")) : POR_PADRAO,
+      pagina: Math.max(1, parseInt(url.get("pagina"), 10) || 1)
+    };
+    estado.dir = { asc: 1, desc: -1 }[url.get("dir")] || COLUNAS[estado.ordem].inicial;
+
+    function gravarURL() {
+      const p = new URLSearchParams();
+      if (estado.q.trim()) p.set("q", estado.q.trim());
+      if (estado.em !== "tudo") p.set("em", estado.em);
+      if (estado.ordem !== "data" || estado.dir !== -1) {
+        p.set("ordem", estado.ordem);
+        p.set("dir", estado.dir === 1 ? "asc" : "desc");
+      }
+      if (estado.por !== POR_PADRAO) p.set("por", estado.por);
+      if (estado.pagina > 1) p.set("pagina", estado.pagina);
+      sessionStorage.setItem("livrinho-proto-volta", "?" + p);
+      try { history.replaceState(null, "", "?" + p); } catch (e) { /* file:// pode bloquear */ }
+    }
+
+    /* ---------- Renderização ---------- */
+
+    const SETA = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20V4M5 11l7-7 7 7"></path></svg>';
+    const LAPIS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM13.500 6.500l4 4"></path></svg>';
+    const ESTRELA = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m12 2 3.100 6.500 7.100.9-5.200 4.900 1.300 7L12 17.900l-6.300 3.400 1.300-7L1.800 9.400l7.100-.9z"></path></svg>';
+    const PLACEHOLDER = { tudo: "Livro, autor ou título do review", livro: "Nome do livro ou do autor", review: "Título do review" };
+
+    const dirRotulo = () => COLUNAS[estado.ordem].dir[estado.dir === 1 ? 0 : 1];
+    const frase = (c) => c.frase || c.rotulo.toLowerCase();
+
+    function celula(chave, html, vazia) {
+      return '<td role="cell" class="col-' + chave + (vazia ? " vazia" : "") + (estado.ordem === chave ? " ordenada" : "") + '">' +
+        (vazia ? '<span class="ausente"><span aria-hidden="true">—</span><span class="sr-only">Não informado</span></span>' : html) + "</td>";
+    }
+
+    function editavel(campo, rotulo, html) {
+      return '<button class="editavel" type="button" data-editar="' + campo + '" title="Editar ' + rotulo + '">' + html + '<span class="sr-only"> — editar ' + rotulo + "</span></button>";
+    }
+
+    const CELULAS = {
+      livro: function (b) {
+        const imagem = b.cover ? '<img src="' + esc(b.cover) + '" alt="" loading="lazy" onerror="this.parentNode.classList.add(\'img-erro\')">' : "";
+        return celula("livro", '<div class="livro-celula"><div class="cover-wrap"><span class="cover-fallback" aria-hidden="true">' + esc(b.initials) + "</span>" + imagem + "</div>" +
+          '<a class="livro-link" href="https://livrinhos.shrimpdev.com/review.html?book=' + encodeURIComponent(b.slug) + '">' + destacar(b.title, "livro") + "</a></div>");
+      },
+      autor: (b) => celula("autor", destacar(b.bookAuthor, "livro"), !b.bookAuthor),
+      review: function (b) {
+        const nome = destacar(b.reviewTitle, "review");
+        return celula("review",
+          '<p class="review-nome">' + (logado ? editavel("titulo", "título do review", '<span class="valor">' + nome + "</span>") : nome) + "</p>" +
+          '<p class="review-trecho">' + esc(b.reviewText.slice(0, 240)) + "</p>" +
+          (logado ? '<a class="review-editar" href="editar-review.html?book=' + encodeURIComponent(b.slug) + '">' + LAPIS + 'Editar review<span class="sr-only"> de ' + esc(b.title) + "</span></a>" : ""));
+      },
+      genero: function (b) {
+        if (!logado) return celula("genero", esc(b.bookGenre), !b.bookGenre);
+        return celula("genero", editavel("genero", "gênero", b.bookGenre ? '<span class="valor">' + esc(b.bookGenre) + "</span>" : '<span class="vazio">Adicionar gênero</span>'));
+      },
+      nota: function (b) {
+        const nota = '<span class="nota">' + ESTRELA + "<span>" + b.reviewerRating + "<small>/5</small></span></span>";
+        return celula("nota", logado ? editavel("nota", "nota", nota) : nota, !logado && b.reviewerRating == null);
+      },
+      ano: (b) => celula("ano", b.bookYear, b.bookYear == null),
+      preco: (b) => celula("preco", b.priceCurrent == null ? "" : Meta.moneyBRL(b.priceCurrent), b.priceCurrent == null),
+      desconto: (b) => celula("desconto", '<span class="desconto">−' + descontoDe(b) + "%</span>", !descontoDe(b)),
+      data: (b) => celula("data", new Date(b.createdAt).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric" }), !b.createdAt)
+    };
+
+    const linha = (b) => '<tr role="row" data-slug="' + esc(b.slug) + '">' + Object.keys(COLUNAS).map((c) => CELULAS[c](b)).join("") + "</tr>";
+
+    function tabela(corpo) {
+      const cabecalho = Object.entries(COLUNAS).map(function ([chave, c]) {
+        const ativa = estado.ordem === chave;
+        return '<th role="columnheader" scope="col" class="col-' + chave + '"' + (ativa ? ' aria-sort="' + (estado.dir === 1 ? "ascending" : "descending") + '"' : "") + ">" +
+          '<button type="button" data-ordem="' + chave + '">' + c.rotulo + SETA + "</button></th>";
+      }).join("");
+      return '<table class="lista' + (logado ? "" : " clicavel") + '" role="table" aria-label="Reviews publicados"><thead role="rowgroup"><tr role="row">' + cabecalho +
+        '</tr></thead><tbody role="rowgroup">' + corpo + "</tbody></table>";
+    }
+
+    const mensagem = (titulo, texto, botoes) => '<div class="lista-estado"><h2>' + titulo + "</h2><p>" + texto + "</p>" + (botoes || "") + "</div>";
+
+    const osso = (l) => '<span class="osso" style="width:' + l + '%"></span>';
+    const OSSOS = '<tr role="row"><td role="cell" class="col-livro"><div class="livro-celula"><span class="osso osso-capa"></span><div style="flex:1">' + osso(85) + '</div></div></td><td role="cell" class="col-autor">' + osso(70) +
+      '</td><td role="cell" class="col-review">' + osso(60) + osso(95) + osso(80) + "</td>" + ('<td role="cell" class="vazia">' + osso(65) + "</td>").repeat(6) + "</tr>";
+
+    function pintarPaginas(ultima) {
+      const p = estado.pagina;
+      const numeros = [];
+      for (let n = 1; n <= ultima; n++) {
+        if (n === 1 || n === ultima || Math.abs(n - p) <= 1) numeros.push(n);
+        else if (numeros[numeros.length - 1] !== null) numeros.push(null);
+      }
+      $("paginas").innerHTML = ultima < 2 ? "" :
+        '<button type="button" data-pagina="' + (p - 1) + '"' + (p === 1 ? " disabled" : "") + ">Anterior</button>" +
+        numeros.map((n) => n === null ? '<span class="pulo" aria-hidden="true">…</span>' :
+          '<button class="numero" type="button" data-pagina="' + n + '" aria-label="Página ' + n + '"' + (n === p ? ' aria-current="page"' : "") + ">" + n + "</button>").join("") +
+        '<span class="onde">Página ' + p + " de " + ultima + "</span>" +
+        '<button type="button" data-pagina="' + (p + 1) + '"' + (p === ultima ? " disabled" : "") + ">Próxima</button>";
+    }
+
+    let livros = [];
+    let fase = "carregando";
+
+    function pintar() {
+      const painel = $("painel");
+      const total = livros.length;
+      const achados = fase === "pronto" ? ordenar(filtrar(livros)) : [];
+      const n = achados.length;
+      const buscando = estado.q.trim() !== "";
+      const ultima = Math.max(1, Math.ceil(n / estado.por));
+      if (fase === "pronto") estado.pagina = Math.min(estado.pagina, ultima);
+
+      $("busca").placeholder = PLACEHOLDER[estado.em];
+      $("limpar").hidden = !estado.q;
+      $("ordenar").value = estado.ordem;
+      $("por").value = estado.por;
+      $("direcao").innerHTML = '<span class="sr-only">Inverter ordem. Atual: </span>' + dirRotulo() + SETA;
+      $("direcao").classList.toggle("desc", estado.dir === -1);
+      $("aviso-preco").hidden = !n;
+      $("paginacao").hidden = n <= POR_PAGINA[0];
+      $("filtros").hidden = fase === "erro" || (fase === "pronto" && !total);
+      painel.setAttribute("aria-busy", String(fase === "carregando"));
+      pintarPaginas(ultima);
+
+      if (fase === "carregando") {
+        $("resumo").textContent = "Carregando reviews…";
+        painel.innerHTML = tabela(OSSOS.repeat(6));
+      } else if (fase === "erro") {
+        $("resumo").textContent = "";
+        painel.innerHTML = mensagem("Não foi possível carregar os reviews", "Verifique sua conexão e tente de novo.", '<button class="btn btn-primary btn-sm" type="button" data-proto="estado=">Tentar de novo</button>');
+      } else if (!total) {
+        $("resumo").textContent = "";
+        painel.innerHTML = mensagem("Nenhum review publicado ainda", "Quando o primeiro review for publicado, ele aparece aqui.");
+      } else if (!n) {
+        $("resumo").innerHTML = "<b>Nenhum review</b> encontrado";
+        const onde = { tudo: "nos livros nem nos títulos dos reviews", livro: "nos livros e autores", review: "nos títulos dos reviews" }[estado.em];
+        painel.innerHTML = mensagem("Nada encontrado para “" + esc(estado.q.trim()) + "”", "Procuramos " + onde + ". Confira a grafia ou tente uma palavra só.",
+          (estado.em !== "tudo" ? '<button class="btn btn-primary btn-sm" type="button" data-acao="tudo">Buscar em tudo</button> ' : "") +
+          '<button class="btn btn-ghost btn-sm" type="button" data-acao="limpar">Limpar busca</button>');
+      } else {
+        const inicio = (estado.pagina - 1) * estado.por;
+        const visiveis = achados.slice(inicio, inicio + estado.por);
+        $("resumo").innerHTML = "<b>" + (ultima > 1 ? inicio + 1 + "–" + (inicio + visiveis.length) + " de " : "") + n + (n === 1 ? " review" : " reviews") + "</b>" +
+          (buscando ? (n === 1 ? " encontrado" : " encontrados") : "") +
+          ", por " + frase(COLUNAS[estado.ordem]) + " (" + (dirRotulo().includes("→") ? dirRotulo() : dirRotulo().toLowerCase()) + ")";
+        painel.innerHTML = tabela(visiveis.map(linha).join(""));
+      }
+    }
+
+    function atualizar(pagina) {
+      estado.pagina = pagina || 1;
+      pintar();
+      gravarURL();
+    }
+
+    function ordenarPor(chave) {
+      if (estado.ordem === chave) estado.dir *= -1;
+      else { estado.ordem = chave; estado.dir = COLUNAS[chave].inicial; }
+      atualizar();
+    }
+
+    function limpar() {
+      estado.q = $("busca").value = "";
+      atualizar();
+      $("busca").focus();
+    }
+
+    /* ---------- Edição na tabela ---------- */
+
+    const CAMPOS = {
+      titulo: { api: "review_title", coluna: "review", valor: (b) => b.reviewTitle, nome: "Título do review" },
+      genero: { api: "book_genre", coluna: "genero", valor: (b) => b.bookGenre, nome: "Gênero" },
+      nota:   { api: "reviewer_rating", coluna: "nota", valor: (b) => b.reviewerRating, nome: "Nota" }
+    };
+    const livroDe = (slug) => livros.find((b) => b.slug === slug);
+    const celulaDe = (slug, campo) => document.querySelector('tr[data-slug="' + CSS.escape(slug) + '"] .col-' + CAMPOS[campo].coluna);
+
+    // Troca só a célula: a linha não muda de lugar até a próxima busca ou ordenação.
+    function trocarCelula(slug, campo, focar) {
+      const td = celulaDe(slug, campo);
+      if (!td) return;
+      td.outerHTML = CELULAS[CAMPOS[campo].coluna](livroDe(slug));
+      if (focar) celulaDe(slug, campo).querySelector("[data-editar]").focus();
+    }
+
+    function aplicar(slug, campo, valor) {
+      const i = livros.findIndex((b) => b.slug === slug);
+      const bruto = window.Exemplo.livros.find((l) => l.slug === slug);
+      livros[i] = Meta.normalize({ ...bruto, [CAMPOS[campo].api]: valor });
+    }
+
+    async function salvar(slug, campo, valor, focar, desfazendo) {
+      const c = CAMPOS[campo];
+      const anterior = c.valor(livroDe(slug));
+      aplicar(slug, campo, valor);
+      trocarCelula(slug, campo, focar);
+      const pendente = celulaDe(slug, campo);
+      if (pendente) pendente.classList.add("salvando");
+      try {
+        await gravar(slug, { [c.api]: valor });
+        if (pendente) pendente.classList.remove("salvando");
+        if (desfazendo) toast(c.nome + ": alteração desfeita.");
+        else toast(c.nome + " de “" + livroDe(slug).title + "” salvo" + (campo === "nota" ? "a." : "."), "Desfazer", () => salvar(slug, campo, anterior, true, true));
+      } catch (e) {
+        aplicar(slug, campo, anterior);
+        trocarCelula(slug, campo);
+        toast("Não foi possível salvar. O valor anterior foi mantido.", "Tentar de novo", () => salvar(slug, campo, valor, true), true);
+      }
+    }
+
+    function editarTexto(slug, campo) {
+      const livro = livroDe(slug);
+      const longo = campo === "titulo";
+      const caixa = document.createElement("div");
+      caixa.className = "editor editor-" + campo;
+      caixa.innerHTML = (longo ? '<textarea rows="1" maxlength="' + TITULO_MAX + '"></textarea>' : '<input type="text" list="generos" maxlength="100">') + "<small>Enter salva, Esc cancela</small>";
+      const entrada = caixa.firstChild;
+      const dica = caixa.lastChild;
+      entrada.setAttribute("aria-label", CAMPOS[campo].nome + " de " + livro.title);
+      entrada.value = CAMPOS[campo].valor(livro) || "";
+      celulaDe(slug, campo).querySelector("[data-editar]").replaceWith(caixa);
+
+      const ajustar = function () {
+        if (!longo) return;
+        entrada.style.height = "auto";
+        entrada.style.height = entrada.scrollHeight + 4 + "px";
+      };
+      ajustar();
+      entrada.focus();
+      entrada.select();
+
+      let feito = false;
+      function fechar(gravarValor, teclado) {
+        if (feito) return;
+        const valor = entrada.value.replace(/\s+/g, " ").trim();
+        if (gravarValor && !valor && teclado) {
+          entrada.setAttribute("aria-invalid", "true");
+          dica.className = "campo-erro";
+          dica.setAttribute("role", "alert");
+          dica.textContent = "Preencha para salvar.";
+          return;
+        }
+        feito = true;
+        if (gravarValor && valor && valor !== CAMPOS[campo].valor(livro)) salvar(slug, campo, valor, teclado);
+        else trocarCelula(slug, campo, teclado);
+      }
+      entrada.addEventListener("input", ajustar);
+      entrada.addEventListener("keydown", function (e) {
+        if (e.isComposing) return;
+        if (e.key === "Enter") { e.preventDefault(); fechar(true, true); }
+        if (e.key === "Escape") { e.preventDefault(); fechar(false, true); }
+      });
+      entrada.addEventListener("blur", () => fechar(true, false));
+    }
+
+    const pop = $("nota-pop");
+    let notaDe = null;
+    pop.innerHTML = [1, 2, 3, 4, 5].map((n) => '<button type="button" data-nota="' + n + '" aria-label="' + n + (n === 1 ? " estrela" : " estrelas") + '">' + ESTRELA + "</button>").join("");
+    const estrelas = Array.from(pop.children);
+    const encher = (n) => estrelas.forEach((b, i) => b.classList.toggle("cheia", i < n));
+
+    function editarNota(slug, botao) {
+      notaDe = slug;
+      const atual = livroDe(slug).reviewerRating || 0;
+      encher(atual);
+      estrelas.forEach((b, i) => b.setAttribute("aria-pressed", String(i + 1 === atual)));
+      pop.showPopover();
+      const r = botao.getBoundingClientRect();
+      pop.style.left = Math.max(12, Math.min(r.left + r.width / 2 - pop.offsetWidth / 2, document.documentElement.clientWidth - pop.offsetWidth - 12)) + "px";
+      pop.style.top = (r.bottom + pop.offsetHeight + 16 > innerHeight ? r.top - pop.offsetHeight - 6 : r.bottom + 6) + "px";
+      estrelas[Math.max(0, atual - 1)].focus({ preventScroll: true });
+    }
+    pop.addEventListener("pointerover", function (e) { const b = e.target.closest("[data-nota]"); if (b) encher(Number(b.dataset.nota)); });
+    pop.addEventListener("focusin", (e) => encher(Number(e.target.dataset.nota)));
+    pop.addEventListener("keydown", function (e) {
+      const passo = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key];
+      if (!passo) return;
+      e.preventDefault();
+      const alvo = estrelas[estrelas.indexOf(document.activeElement) + passo];
+      if (alvo) alvo.focus();
+    });
+    pop.addEventListener("click", function (e) {
+      const b = e.target.closest("[data-nota]");
+      if (!b) return;
+      const nota = Number(b.dataset.nota);
+      pop.hidePopover();
+      if (nota !== livroDe(notaDe).reviewerRating) salvar(notaDe, "nota", nota, true);
+    });
+    addEventListener("scroll", function () { if (pop.matches(":popover-open")) pop.hidePopover(); }, { passive: true });
+
+    /* ---------- Eventos ---------- */
+
+    $("ordenar").innerHTML = Object.entries(COLUNAS).map(([k, c]) => '<option value="' + k + '">Por ' + frase(c) + "</option>").join("");
+    $("por").innerHTML = POR_PAGINA.map((n) => "<option>" + n + "</option>").join("");
+    $("busca").value = estado.q;
+    document.querySelector('[name="em"][value="' + estado.em + '"]').checked = true;
+
+    $("filtros").addEventListener("submit", (e) => e.preventDefault());
+    $("busca").addEventListener("input", function () { estado.q = this.value; atualizar(); });
+    $("busca").addEventListener("keydown", (e) => { if (e.key === "Escape" && estado.q) { e.preventDefault(); limpar(); } });
+    $("limpar").addEventListener("click", limpar);
+    document.querySelectorAll('[name="em"]').forEach((r) => r.addEventListener("change", function () { estado.em = this.value; atualizar(); }));
+    $("ordenar").addEventListener("change", function () { ordenarPor(this.value); });
+    $("direcao").addEventListener("click", () => ordenarPor(estado.ordem));
+    $("por").addEventListener("change", function () { estado.por = Number(this.value); atualizar(); });
+    $("paginas").addEventListener("click", function (e) {
+      const b = e.target.closest("[data-pagina]");
+      if (!b) return;
+      atualizar(Number(b.dataset.pagina));
+      $("resumo").focus({ preventScroll: true });
+      $("resumo").scrollIntoView();
+    });
+
+    $("painel").addEventListener("click", function (e) {
+      const coluna = e.target.closest("[data-ordem]");
+      if (coluna) {
+        ordenarPor(coluna.dataset.ordem);
+        this.querySelector('[data-ordem="' + coluna.dataset.ordem + '"]').focus();
+        return;
+      }
+      const editar = e.target.closest("[data-editar]");
+      if (editar) {
+        const slug = editar.closest("tr").dataset.slug;
+        if (editar.dataset.editar === "nota") editarNota(slug, editar);
+        else editarTexto(slug, editar.dataset.editar);
+        return;
+      }
+      const acao = e.target.closest("[data-acao]");
+      if (!acao) return;
+      if (acao.dataset.acao === "limpar") limpar();
+      if (acao.dataset.acao === "tudo") {
+        document.querySelector('[name="em"][value="tudo"]').checked = true;
+        estado.em = "tudo";
+        atualizar();
+        $("busca").focus();
+      }
+    });
+
+    if (simulado !== "carregando") {
+      fase = simulado === "erro" ? "erro" : "pronto";
+      livros = simulado === "vazio" ? [] : window.Exemplo.livros.map(Meta.normalize);
+    }
+    $("generos").innerHTML = [...new Set(livros.map((b) => b.bookGenre).filter(Boolean))].sort(comparador.compare).map((g) => '<option value="' + esc(g) + '">').join("");
+    pintar();
+    sessionStorage.setItem("livrinho-proto-volta", location.search);
+  })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,608 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Todos os reviews — Livrinho (protótipo)</title>
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Quicksand:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
+  <link rel="stylesheet" href="../assets/style.css?v=7">
+  <style>
+    :root {
+      --rosa-texto: #9c3c56;
+      --muted-texto: #7b5660;
+    }
+
+    .lista-head { padding: 28px 0 22px; }
+    .lista-head h1 { margin: 18px 0 8px; font-size: clamp(1.9rem, 3.6vw, 2.7rem); }
+    .lista-head p { margin: 0; color: var(--muted-texto); max-width: 60ch; }
+    .nav-link.active { color: var(--rosa-texto); }
+
+    :focus-visible { outline: 3px solid var(--rosa-texto); outline-offset: 2px; }
+
+    .sr-only {
+      position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
+      overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0;
+    }
+
+    /* Busca e ordenação */
+    .filtros { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+
+    .busca { position: relative; flex: 1 1 380px; }
+    .busca > svg {
+      position: absolute; left: 18px; top: 50%; width: 20px; height: 20px;
+      transform: translateY(-50%); color: var(--rosa-texto); pointer-events: none;
+    }
+    .busca input {
+      width: 100%; height: 54px; padding: 0 52px 0 50px;
+      font: 600 1rem/1.2 inherit; font-family: inherit; color: var(--ink);
+      background: var(--paper); border: 2px solid var(--borda); border-radius: 999px;
+      box-shadow: var(--sombra-soft); outline: none; appearance: none;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+    .busca input::placeholder { color: var(--muted-texto); font-weight: 500; opacity: 1; }
+    .busca input::-webkit-search-cancel-button { display: none; }
+    .busca input:focus { border-color: var(--rosa-texto); box-shadow: 0 0 0 4px rgba(242, 167, 184, 0.3); }
+    .busca-limpar {
+      position: absolute; right: 5px; top: 5px; width: 44px; height: 44px;
+      display: grid; place-items: center; border: 0; border-radius: 50%;
+      background: none; color: var(--muted-texto); cursor: pointer;
+    }
+    .busca-limpar:hover { background: var(--rosa-fundo); color: var(--rosa-texto); }
+    .busca-limpar svg { width: 18px; height: 18px; }
+
+    .escopo {
+      display: flex; margin: 0; padding: 3px; min-width: 0;
+      background: var(--paper); border: 2px solid var(--borda); border-radius: 999px;
+    }
+    .escopo label { position: relative; flex: 1 1 auto; cursor: pointer; }
+    .escopo input { position: absolute; inset: 0; opacity: 0; margin: 0; width: 100%; height: 100%; cursor: pointer; }
+    .escopo span {
+      display: grid; place-items: center; min-height: 44px; padding: 0 17px;
+      border-radius: 999px; font-size: 0.9rem; font-weight: 700; color: var(--muted-texto); white-space: nowrap;
+      transition: background 0.2s, color 0.2s;
+    }
+    .escopo label:hover span { color: var(--rosa-texto); }
+    .escopo input:checked + span { background: var(--rosa-fundo); color: var(--rosa-texto); }
+    .escopo input:focus-visible + span { outline: 3px solid var(--rosa-texto); outline-offset: 1px; }
+
+    .ordem { display: none; gap: 10px; flex: 1 1 100%; }
+    .ordem-campo { position: relative; flex: 1 1 auto; min-width: 0; }
+    .ordem-campo svg {
+      position: absolute; right: 16px; top: 50%; width: 16px; height: 16px;
+      transform: translateY(-50%); pointer-events: none; color: var(--rosa-texto);
+    }
+    .ordem select {
+      height: 50px; padding: 0 40px 0 18px; border-radius: 999px; background: var(--paper);
+      font-weight: 600; font-size: 0.95rem; appearance: none; text-overflow: ellipsis;
+    }
+    .ordem-dir {
+      flex: 0 0 auto; height: 50px; padding: 0 16px; display: inline-flex; align-items: center; gap: 8px;
+      border: 2px solid var(--borda); border-radius: 999px; background: var(--paper);
+      font: inherit; font-size: 0.9rem; font-weight: 700; color: var(--rosa-texto); cursor: pointer; white-space: nowrap;
+    }
+
+    .ordem-dir svg { width: 14px; height: 14px; }
+    .ordem-dir.desc svg { transform: rotate(180deg); }
+
+    .resumo { margin: 20px 4px 12px; font-size: 0.92rem; color: var(--muted-texto); }
+    .resumo b { color: var(--ink); }
+
+    /* Tabela */
+    .lista-painel {
+      background: var(--paper); border: 2px solid var(--borda); border-radius: var(--raio);
+      box-shadow: var(--sombra-soft); overflow: hidden;
+    }
+    .lista { width: 100%; border-collapse: collapse; table-layout: fixed; }
+    .lista th { padding: 0; text-align: left; background: #fff1f4; border-bottom: 2px solid var(--borda); }
+    .lista th button {
+      width: 100%; min-height: 50px; padding: 0 10px; display: flex; align-items: center; gap: 5px;
+      border: 0; background: none; font: inherit; font-size: 0.82rem; font-weight: 700;
+      color: var(--muted-texto); cursor: pointer; white-space: nowrap;
+    }
+    .lista th:first-child button { padding-left: 22px; }
+    .lista th button:hover { color: var(--rosa-texto); background: var(--rosa-fundo); }
+    .lista th button:focus-visible { outline-offset: -4px; border-radius: 12px; }
+    .lista th svg { width: 13px; height: 13px; flex: 0 0 auto; opacity: 0; transition: transform 0.2s, opacity 0.2s; }
+    .lista th button:hover svg { opacity: 0.55; }
+    .lista th[aria-sort] button { color: var(--rosa-texto); background: var(--rosa-fundo); }
+    .lista th[aria-sort] svg { opacity: 1; }
+    .lista th[aria-sort="descending"] svg { transform: rotate(180deg); }
+
+    .col-livro { width: 32.5%; }
+    .col-autor { width: 14%; }
+    .col-genero { width: 11%; }
+    .col-ano { width: 6.5%; }
+    .col-preco { width: 8.5%; }
+    .col-desconto { width: 9.5%; }
+    .col-nota { width: 7.5%; }
+    .col-data { width: 10.5%; }
+
+    .lista tbody tr { position: relative; transition: background 0.15s; }
+    .lista tbody tr + tr td { border-top: 1px dashed var(--borda); }
+    .lista tbody tr:hover { background: #fff6f8; }
+    .lista td { padding: 14px 10px; font-size: 0.92rem; line-height: 1.35; vertical-align: middle; font-variant-numeric: tabular-nums; }
+    .lista td:first-child { padding-left: 22px; }
+    .lista td.ordenada { font-weight: 700; }
+
+    .livro-celula { display: flex; align-items: center; gap: 16px; min-width: 0; }
+    .livro-celula .cover-wrap {
+      flex: 0 0 54px; width: 54px; height: 80px; border-radius: 8px;
+      box-shadow: 0 6px 14px rgba(90, 57, 66, 0.2);
+    }
+    .livro-celula .cover-fallback { font-size: 1rem; padding: 4px; color: var(--ink); text-shadow: none; }
+    .livro-textos { min-width: 0; overflow-wrap: break-word; }
+    .livro-link { display: block; font-size: 1.02rem; font-weight: 700; line-height: 1.25; text-decoration: none; }
+    .livro-link::after { content: ""; position: absolute; inset: 0; }
+    .livro-link:focus-visible { outline: none; }
+    .livro-link:focus-visible::after { outline: 3px solid var(--rosa-texto); outline-offset: -4px; border-radius: 14px; }
+    tr:hover .livro-link { color: var(--rosa-texto); }
+    .review-titulo {
+      margin: 4px 0 0; font-size: 0.88rem; font-weight: 500; line-height: 1.35; color: var(--muted-texto);
+      display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+    }
+
+    mark { background: #ffe1a3; color: inherit; border-radius: 4px; padding: 0 1px; }
+
+    .ausente { color: var(--muted-texto); }
+    .desconto {
+      display: inline-block; padding: 3px 10px; border-radius: 999px;
+      background: var(--rosa-fundo); color: var(--rosa-texto); font-weight: 700; font-size: 0.84rem;
+    }
+    .nota { display: inline-flex; vertical-align: middle; align-items: center; gap: 5px; font-weight: 700; white-space: nowrap; }
+    .nota svg { width: 17px; height: 17px; color: var(--dourado); }
+    .nota small { font-size: 0.8rem; font-weight: 600; color: var(--muted-texto); }
+
+    .aviso-preco { margin: 14px 4px 0; font-size: 0.82rem; color: var(--muted-texto); }
+
+    /* Estados */
+    .lista-estado { padding: 56px 24px 60px; text-align: center; }
+    .lista-estado h2 { margin: 0 0 6px; font-size: 1.3rem; letter-spacing: -0.02em; }
+    .lista-estado p { margin: 0 auto 20px; max-width: 46ch; color: var(--muted-texto); }
+    .lista-estado p:last-child { margin-bottom: 0; }
+    .lista-estado .btn { margin: 4px; }
+    .osso { display: block; height: 13px; border-radius: 999px; background: var(--rosa-fundo); animation: pulso 1.3s ease-in-out infinite alternate; }
+    .osso + .osso { margin-top: 9px; }
+    .osso-capa { flex: 0 0 54px; width: 54px; height: 80px; border-radius: 8px; }
+    @keyframes pulso { to { opacity: 0.45; } }
+
+    /* Controle exclusivo do protótipo */
+    .proto { background: #3d262d; color: #f6e3e7; font-size: 0.82rem; }
+    .proto .wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; padding-top: 10px; padding-bottom: 10px; }
+    .proto a { padding: 6px 0; }
+    .proto a[aria-current] { font-weight: 700; text-decoration: none; }
+
+    @media (max-width: 1080px) {
+      .ordem { display: flex; }
+      .lista, .lista tbody { display: block; }
+      .lista thead { display: none; }
+      .lista tbody tr {
+        display: flex; flex-wrap: wrap; align-items: center; gap: 3px 14px;
+        padding: 18px 18px 18px 108px; min-height: 144px; align-content: center;
+      }
+      .lista tbody tr + tr { border-top: 1px dashed var(--borda); }
+      .lista tbody tr + tr td { border-top: 0; }
+      .lista td, .lista td:first-child { padding: 0; font-size: 0.86rem; }
+      .lista td.col-livro, .lista td.col-autor { flex: 0 0 100%; }
+      .lista td:not(.col-livro):not(.col-autor) { width: auto; }
+      .lista td.vazia { display: none; }
+      .lista td.ordenada { color: var(--rosa-texto); }
+      .livro-celula { display: block; }
+      .livro-celula .cover-wrap, .osso-capa { position: absolute; left: 18px; top: 18px; width: 72px; height: 106px; }
+      .lista td.col-autor { font-weight: 600; margin: 3px 0 2px; }
+      .lista td.col-nota { order: 1; }
+      .lista td.col-preco { order: 2; font-weight: 700; }
+      .lista td.col-desconto { order: 3; }
+      .desconto { padding: 1px 9px; }
+    }
+
+    @media (max-width: 640px) {
+      .nav-inicio { display: none; }
+      .nav { gap: 2px; }
+      .nav-link { white-space: nowrap; }
+      .lista-head { padding: 20px 0 18px; }
+      .lista-head h1 { margin-top: 12px; }
+      .busca { flex-basis: 100%; }
+      .busca input { font-size: 1rem; padding-left: 46px; }
+      .escopo { flex: 1 1 100%; }
+      .escopo span { padding: 0 10px; }
+      .lista tbody tr { padding: 16px 14px 16px 98px; }
+      .livro-celula .cover-wrap, .osso-capa { left: 14px; top: 16px; width: 70px; height: 104px; }
+    }
+
+    @media (max-width: 380px) {
+      .nav-extra { display: none; }
+      .ordem { gap: 8px; }
+      .ordem select { padding: 0 30px 0 14px; font-size: 0.88rem; }
+      .ordem-campo svg { right: 11px; }
+      .ordem-dir { padding: 0 12px; gap: 5px; font-size: 0.86rem; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation: none !important; transition: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="logo" href="https://livrinhos.shrimpdev.com/" aria-label="Livrinho — início">
+        <span class="logo-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
+            <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
+          </svg>
+        </span>
+        Livrinho
+      </a>
+      <nav class="nav" aria-label="Navegação principal">
+        <a class="nav-link nav-inicio" href="https://livrinhos.shrimpdev.com/">Início</a>
+        <a class="nav-link active" href="lista-reviews.html" aria-current="page">Reviews</a>
+        <a class="nav-link" href="https://livrinhos.shrimpdev.com/admin/reviews/new.html">Escrever<span class="nav-extra"> review</span></a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div class="lista-head">
+      <nav class="breadcrumb" aria-label="Você está em">
+        <a href="https://livrinhos.shrimpdev.com/">Início</a><span class="sep" aria-hidden="true">/</span><span aria-current="page">Reviews</span>
+      </nav>
+      <h1>Todos os reviews</h1>
+      <p>Encontre um review pelo livro ou pelo título e coloque a lista na ordem que ajuda você a escolher.</p>
+    </div>
+
+    <form class="filtros" id="filtros" role="search">
+      <div class="busca">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.8-3.8"></path></svg>
+        <label class="sr-only" for="busca">Buscar reviews</label>
+        <input id="busca" name="q" type="search" autocomplete="off" spellcheck="false" maxlength="120">
+        <button class="busca-limpar" id="limpar" type="button" aria-label="Limpar busca" hidden>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg>
+        </button>
+      </div>
+
+      <div class="escopo" role="radiogroup" aria-label="Buscar em">
+        <label><input type="radio" name="em" value="tudo" checked><span>Tudo</span></label>
+        <label><input type="radio" name="em" value="livro"><span>Livro</span></label>
+        <label><input type="radio" name="em" value="review"><span>Título do review</span></label>
+      </div>
+
+      <div class="ordem">
+        <div class="ordem-campo">
+          <label class="sr-only" for="ordenar">Ordenar por</label>
+          <select id="ordenar"></select>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
+        </div>
+        <button class="ordem-dir" id="direcao" type="button"></button>
+      </div>
+    </form>
+
+    <p class="resumo" id="resumo" role="status"></p>
+
+    <div class="lista-painel" id="painel"></div>
+
+    <p class="aviso-preco" id="aviso-preco">Preços e descontos foram capturados na Amazon quando o livro foi cadastrado e podem ter mudado.</p>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <span class="footer-mark">Livrinho</span>
+      <span>Livrinho — Reviews de livros.</span>
+      <span><a href="https://livrinhos.shrimpdev.com/">Voltar para o início</a></span>
+    </div>
+  </footer>
+
+  <div class="proto">
+    <div class="wrap" id="proto">
+      <span>Protótipo com dados de exemplo. Ver estado:</span>
+      <a href="?">lista</a>
+      <a href="?estado=carregando">carregando</a>
+      <a href="?estado=vazio">sem reviews</a>
+      <a href="?estado=erro">erro</a>
+    </div>
+  </div>
+
+  <script src="../assets/review-meta.js?v=2"></script>
+  <script>
+  (function () {
+    "use strict";
+
+    const Meta = window.LivrinhoMeta;
+    const esc = Meta.escapeHTML;
+    const $ = (id) => document.getElementById(id);
+
+    /* ---------- Dados de exemplo, no formato de GET /api/reviews ---------- */
+
+    function capa(fundo, cor, desenho, linhas, autor) {
+      const titulo = linhas.map((l, i) => '<text x="150" y="' + (70 + i * 40) + '" font-size="34" font-weight="700">' + l + "</text>").join("");
+      return "data:image/svg+xml," + encodeURIComponent(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 450" width="300" height="450"><rect width="300" height="450" fill="' + fundo + '"/>' +
+        desenho + '<g fill="' + cor + '" text-anchor="middle" font-family="Georgia,serif">' + titulo +
+        '<text x="150" y="424" font-size="19">' + autor + "</text></g></svg>");
+    }
+
+    const EXEMPLO = [
+      ["saboroso-cadaver", "Saboroso Cadáver", "Saboroso Cadáver: quando a humanidade se torna o próprio alimento", 3, "2026-12-29", "Agustina Bazterrica", 2022, "Distópico", 47.59, 74.9, "https://m.media-amazon.com/images/I/710-G01oyrL.jpg"],
+      ["jantar-secreto", "Jantar secreto", "Um convite que eu devia ter recusado", 4, "2026-12-18", "Raphael Montes", 2016, "Suspense", 52.4, 74.9, "https://m.media-amazon.com/images/I/71AeB1+8dZL.jpg"],
+      ["frieren-vol-10", "Frieren e a jornada para o além vol. 10", "A saudade contada sem pressa", 5, "2026-12-11", "Kanehito Yamada", 2026, "Mangá", 38.99, 46.9, "https://m.media-amazon.com/images/I/91Ub-92UXxL.jpg"],
+      ["dom-casmurro", "Dom Casmurro", "Ciúme não é prova de amor", 5, "2026-11-27", "Machado de Assis", 2019, "Clássicos", 24.9, null,
+        capa("#1f4d4a", "#f7e6c8", '<circle cx="150" cy="270" r="92" fill="#e9b35f"/><path d="M58 270q92-84 184 0q-92 84-184 0z" fill="#f7e6c8"/><circle cx="150" cy="270" r="34" fill="#1f4d4a"/>', ["Dom", "Casmurro"], "Machado de Assis")],
+      ["o-amor-nos-tempos-do-colera", "O amor nos tempos do cólera", "Cinquenta anos de espera cabem num livro", 4, "2026-11-14", "Gabriel García Márquez", 2005, "Romance", 59.9, 79.9,
+        capa("#f3b23c", "#6b1f2a", '<path d="M0 330q75-46 150 0t150 0v120H0z" fill="#d9573f"/><path d="M0 368q75-46 150 0t150 0v82H0z" fill="#f7dfae"/><circle cx="150" cy="252" r="46" fill="#d9573f"/>', ["O amor nos", "tempos do", "cólera"], "García Márquez")],
+      ["torto-arado", "Torto arado", "A terra também fala", 5, "2026-10-30", "Itamar Vieira Junior", 2019, "Ficção brasileira", 45.5, 69.9,
+        capa("#e8d5b0", "#5b2b1c", '<path d="M0 450 90 170M75 450l60-280M150 450V170M225 450l-60-280M300 450 210 170" stroke="#b4532f" stroke-width="16"/><rect y="150" width="300" height="24" fill="#4d7045"/>', ["Torto arado"], "")],
+      ["a-hora-da-estrela", "A hora da estrela", "Macabéa merecia mais do que o nosso olhar", 5, "2026-10-09", "Clarice Lispector", 2020, "Romance", 32.9, null,
+        capa("#22264f", "#fbe9d0", '<path d="m150 190 24 62 66 4-51 42 17 64-56-36-56 36 17-64-51-42 66-4z" fill="#f2c14e"/>', ["A hora", "da estrela"], "Clarice Lispector")],
+      ["kindred", "Kindred: laços de sangue", "Viagem no tempo sem nenhuma nostalgia", 5, "2026-09-21", "Octavia E. Butler", 2017, "Ficção científica", 49.9, 64.9,
+        capa("#b8322c", "#fff1dc", '<g fill="none" stroke="#fff1dc" stroke-width="7"><circle cx="150" cy="260" r="30"/><circle cx="150" cy="260" r="60"/><circle cx="150" cy="260" r="90"/><circle cx="150" cy="260" r="120"/></g>', ["Kindred"], "Octavia E. Butler")],
+      ["o-conto-da-aia", "O conto da aia", "Distopia que envelheceu perto demais", 4, "2026-08-16", "Margaret Atwood", 2017, "Distópico", 41.3, 59.9,
+        capa("#f4ede1", "#8e1b22", '<path d="M150 170c62 0 80 70 104 280H46c24-210 42-280 104-280z" fill="#b3202a"/><ellipse cx="150" cy="232" rx="42" ry="50" fill="#f4ede1"/>', ["O conto", "da aia"], "")],
+      ["quarto-de-despejo", "Quarto de despejo", "O diário que me tirou o sono", 5, "2026-07-02", "Carolina Maria de Jesus", 2014, "Biografias", 36.8, null,
+        capa("#4a7c8c", "#fff6e3", '<rect x="70" y="170" width="160" height="200" fill="#fff6e3"/><path d="M92 208h116M92 238h116M92 268h116M92 298h84M92 328h100" stroke="#4a7c8c" stroke-width="7"/>', ["Quarto de", "despejo"], "Carolina M. de Jesus")],
+      ["vidas-secas", "Vidas secas", "Baleia e o amor que resta na seca", 4, "2026-05-23", "Graciliano Ramos", 2018, "Clássicos", 29.9, 44.9,
+        capa("#e07a3a", "#3b1a10", '<circle cx="214" cy="200" r="46" fill="#fbe0a6"/><path d="M0 340 70 310l80 26 70-34 80 30v118H0z" fill="#8a3b1d"/><path d="M96 330V230m0 40-28-26m28 6 26-28" stroke="#3b1a10" stroke-width="8" fill="none"/>', ["Vidas secas"], "")],
+      // Livro sem metadados: é como a API de produção responde hoje para dados não capturados.
+      ["cartas-para-ninguem", "Cartas para ninguém", "Bonito, mas esqueci na semana seguinte", 2, "2026-04-12", null, null, null, null, null, null]
+    ].map(function (l) {
+      return {
+        slug: l[0], book_title: l[1], review_title: l[2], reviewer_rating: l[3], created_at: l[4] + "T12:00:00+00:00",
+        book_author: l[5], book_year: l[6], book_genre: l[7], price_current: l[8], price_previous: l[9],
+        discount_pct: l[9] ? Math.round((l[9] - l[8]) / l[9] * 1000) / 10 : null, image_url: l[10], status: "published"
+      };
+    });
+
+    /* ---------- Ordenação ---------- */
+
+    const AZ = ["A → Z", "Z → A"];
+    const COLUNAS = {
+      livro:    { rotulo: "Livro", valor: (b) => b.title, inicial: 1, dir: AZ },
+      autor:    { rotulo: "Autor", valor: (b) => b.bookAuthor, inicial: 1, dir: AZ },
+      genero:   { rotulo: "Gênero", valor: (b) => b.bookGenre, inicial: 1, dir: AZ },
+      ano:      { rotulo: "Ano", valor: (b) => b.bookYear, inicial: -1, dir: ["Mais antigo", "Mais novo"] },
+      preco:    { rotulo: "Preço", valor: (b) => b.priceCurrent, inicial: 1, dir: ["Menor", "Maior"] },
+      desconto: { rotulo: "Desconto", valor: (b) => Meta.hasDiscountPct(b) || null, inicial: -1, dir: ["Menor", "Maior"] },
+      nota:     { rotulo: "Nota", valor: (b) => b.reviewerRating, inicial: -1, dir: ["Menor", "Maior"] },
+      data:     { rotulo: "Publicado", frase: "publicação", valor: (b) => b.createdAt, inicial: -1, dir: ["Mais antigo", "Mais recente"] }
+    };
+    const comparador = new Intl.Collator("pt-BR", { sensitivity: "base", numeric: true });
+    const semValor = (v) => v == null || v === "";
+
+    function ordenar(lista) {
+      const valor = COLUNAS[estado.ordem].valor;
+      return lista.slice().sort(function (a, b) {
+        const x = valor(a), y = valor(b);
+        // Sem dado fica sempre no fim, nas duas direções.
+        if (semValor(x) !== semValor(y)) return semValor(x) ? 1 : -1;
+        const d = semValor(x) ? 0 : typeof x === "number" ? x - y : comparador.compare(x, y);
+        return d * estado.dir || comparador.compare(a.title, b.title);
+      });
+    }
+
+    /* ---------- Busca ---------- */
+
+    // Dobra caractere a caractere para manter os índices iguais aos do texto original.
+    const dobrar = (texto) => Array.from(texto, (c) => {
+      const s = c.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+      return s.length === c.length ? s : c;
+    }).join("");
+    const termos = () => dobrar(estado.q.normalize("NFC")).split(/\s+/).filter(Boolean);
+
+    function camposDeBusca(b) {
+      const livro = [b.title, b.bookAuthor];
+      if (estado.em === "livro") return livro;
+      if (estado.em === "review") return [b.reviewTitle];
+      return livro.concat(b.reviewTitle);
+    }
+
+    function filtrar(lista) {
+      const ts = termos();
+      if (!ts.length) return lista;
+      return lista.filter(function (b) {
+        const alvo = dobrar(camposDeBusca(b).join("\n"));
+        return ts.every((t) => alvo.includes(t));
+      });
+    }
+
+    function destacar(texto, campo) {
+      const ts = estado.em === "tudo" || estado.em === campo ? termos() : [];
+      const base = dobrar(texto);
+      const marcas = new Array(texto.length).fill(false);
+      ts.forEach(function (t) {
+        for (let i = base.indexOf(t); i !== -1; i = base.indexOf(t, i + t.length)) marcas.fill(true, i, i + t.length);
+      });
+      let html = "";
+      for (let i = 0; i < texto.length;) {
+        let f = i;
+        while (f < texto.length && marcas[f] === marcas[i]) f++;
+        const parte = esc(texto.slice(i, f));
+        html += marcas[i] ? "<mark>" + parte + "</mark>" : parte;
+        i = f;
+      }
+      return html;
+    }
+
+    /* ---------- Estado na URL ---------- */
+
+    const url = new URLSearchParams(location.search);
+    const simulado = url.get("estado");
+    const estado = {
+      q: url.get("q") || "",
+      em: ["livro", "review"].includes(url.get("em")) ? url.get("em") : "tudo",
+      ordem: Object.hasOwn(COLUNAS, url.get("ordem")) ? url.get("ordem") : "data"
+    };
+    estado.dir = { asc: 1, desc: -1 }[url.get("dir")] || COLUNAS[estado.ordem].inicial;
+
+    function gravarURL() {
+      const p = new URLSearchParams();
+      if (estado.q.trim()) p.set("q", estado.q.trim());
+      if (estado.em !== "tudo") p.set("em", estado.em);
+      if (estado.ordem !== "data" || estado.dir !== -1) {
+        p.set("ordem", estado.ordem);
+        p.set("dir", estado.dir === 1 ? "asc" : "desc");
+      }
+      try { history.replaceState(null, "", "?" + p); } catch (e) { /* file:// pode bloquear */ }
+    }
+
+    /* ---------- Renderização ---------- */
+
+    const SETA = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20V4M5 11l7-7 7 7"></path></svg>';
+    const ESTRELA = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m12 2 3.1 6.5 7.1.9-5.2 4.9 1.3 7L12 17.900l-6.300 3.400 1.300-7L1.800 9.400l7.100-.9z"></path></svg>';
+    const PLACEHOLDER = {
+      tudo: "Livro, autor ou título do review",
+      livro: "Nome do livro ou do autor",
+      review: "Título do review"
+    };
+
+    const dirRotulo = () => COLUNAS[estado.ordem].dir[estado.dir === 1 ? 0 : 1];
+    const frase = (c) => c.frase || c.rotulo.toLowerCase();
+
+    function celula(chave, html, vazia) {
+      return '<td role="cell" class="col-' + chave + (vazia ? " vazia" : "") + (estado.ordem === chave ? " ordenada" : "") + '">' +
+        (vazia ? '<span class="ausente"><span aria-hidden="true">—</span><span class="sr-only">Não informado</span></span>' : html) + "</td>";
+    }
+
+    function linha(b) {
+      const desconto = Meta.hasDiscountPct(b);
+      const imagem = b.cover ? '<img src="' + esc(b.cover) + '" alt="" loading="lazy" onerror="this.parentNode.classList.add(\'img-erro\')">' : "";
+      const data = new Date(b.createdAt);
+      return '<tr role="row">' +
+        celula("livro",
+          '<div class="livro-celula">' +
+            '<div class="cover-wrap"><span class="cover-fallback" aria-hidden="true">' + esc(b.initials) + "</span>" + imagem + "</div>" +
+            '<div class="livro-textos">' +
+              '<a class="livro-link" href="https://livrinhos.shrimpdev.com/review.html?book=' + encodeURIComponent(b.slug) + '">' + destacar(b.title, "livro") + "</a>" +
+              '<p class="review-titulo">' + destacar(b.reviewTitle, "review") + "</p>" +
+            "</div>" +
+          "</div>") +
+        celula("autor", destacar(b.bookAuthor, "livro"), !b.bookAuthor) +
+        celula("genero", esc(b.bookGenre), !b.bookGenre) +
+        celula("ano", b.bookYear, b.bookYear == null) +
+        celula("preco", b.priceCurrent == null ? "" : Meta.moneyBRL(b.priceCurrent), b.priceCurrent == null) +
+        celula("desconto", '<span class="desconto">−' + desconto + "%</span>", !desconto) +
+        celula("nota", '<span class="nota">' + ESTRELA + "<span>" + b.reviewerRating + "<small>/5</small></span></span>", b.reviewerRating == null) +
+        celula("data", data.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric" }), isNaN(data)) +
+      "</tr>";
+    }
+
+    function tabela(corpo) {
+      const cabecalho = Object.entries(COLUNAS).map(function ([chave, c]) {
+        const ativa = estado.ordem === chave;
+        return '<th role="columnheader" scope="col" class="col-' + chave + '"' + (ativa ? ' aria-sort="' + (estado.dir === 1 ? "ascending" : "descending") + '"' : "") + ">" +
+          '<button type="button" data-ordem="' + chave + '">' + c.rotulo + SETA + "</button></th>";
+      }).join("");
+      return '<table class="lista" role="table" aria-label="Reviews publicados"><thead role="rowgroup"><tr role="row">' + cabecalho +
+        '</tr></thead><tbody role="rowgroup">' + corpo + "</tbody></table>";
+    }
+
+    function mensagem(titulo, texto, botao) {
+      return '<div class="lista-estado"><h2>' + titulo + "</h2><p>" + texto + "</p>" + (botao || "") + "</div>";
+    }
+
+    const ossos = '<tr role="row"><td role="cell" class="col-livro"><div class="livro-celula"><span class="osso osso-capa"></span><div class="livro-textos" style="flex:1"><span class="osso" style="width:62%"></span><span class="osso" style="width:88%"></span></div></div></td>' +
+      '<td role="cell" class="col-autor"><span class="osso" style="width:70%"></span></td>' + '<td role="cell" class="vazia"><span class="osso" style="width:60%"></span></td>'.repeat(6) + "</tr>";
+
+    let livros = [];
+    let fase = "carregando";
+
+    function pintar() {
+      const painel = $("painel");
+      const total = livros.length;
+      const visiveis = fase === "pronto" ? ordenar(filtrar(livros)) : [];
+      const buscando = estado.q.trim() !== "";
+
+      $("busca").placeholder = PLACEHOLDER[estado.em];
+      $("limpar").hidden = !estado.q;
+      $("ordenar").value = estado.ordem;
+      $("direcao").innerHTML = '<span class="sr-only">Inverter ordem. Atual: </span>' + dirRotulo() + SETA;
+      $("direcao").classList.toggle("desc", estado.dir === -1);
+      $("aviso-preco").hidden = !visiveis.length;
+      $("filtros").hidden = fase === "erro" || (fase === "pronto" && !total);
+      painel.setAttribute("aria-busy", String(fase === "carregando"));
+
+      if (fase === "carregando") {
+        $("resumo").textContent = "Carregando reviews…";
+        painel.innerHTML = tabela(ossos.repeat(5));
+      } else if (fase === "erro") {
+        $("resumo").textContent = "";
+        painel.innerHTML = mensagem("Não foi possível carregar os reviews", "Verifique sua conexão e tente de novo.", '<button class="btn btn-primary btn-sm" type="button" data-acao="recarregar">Tentar de novo</button>');
+      } else if (!total) {
+        $("resumo").textContent = "";
+        painel.innerHTML = mensagem("Nenhum review publicado ainda", "Quando o primeiro review for publicado, ele aparece aqui.");
+      } else if (!visiveis.length) {
+        $("resumo").innerHTML = "<b>Nenhum review</b> encontrado";
+        const onde = { tudo: "nos livros nem nos títulos dos reviews", livro: "nos livros e autores", review: "nos títulos dos reviews" }[estado.em];
+        painel.innerHTML = mensagem("Nada encontrado para “" + esc(estado.q.trim()) + "”", "Procuramos " + onde + ". Confira a grafia ou tente uma palavra só.",
+          (estado.em !== "tudo" ? '<button class="btn btn-primary btn-sm" type="button" data-acao="tudo">Buscar em tudo</button> ' : "") +
+          '<button class="btn btn-ghost btn-sm" type="button" data-acao="limpar">Limpar busca</button>');
+      } else {
+        const n = visiveis.length;
+        $("resumo").innerHTML = "<b>" + (buscando ? n + " de " + total : n) + (total === 1 ? " review" : " reviews") + "</b>" +
+          ", por " + frase(COLUNAS[estado.ordem]) + " (" + (dirRotulo().includes("→") ? dirRotulo() : dirRotulo().toLowerCase()) + ")";
+        painel.innerHTML = tabela(visiveis.map(linha).join(""));
+      }
+    }
+
+    function atualizar() { gravarURL(); pintar(); }
+
+    function ordenarPor(chave) {
+      if (estado.ordem === chave) estado.dir *= -1;
+      else { estado.ordem = chave; estado.dir = COLUNAS[chave].inicial; }
+      atualizar();
+    }
+
+    function limpar() {
+      estado.q = $("busca").value = "";
+      atualizar();
+      $("busca").focus();
+    }
+
+    /* ---------- Eventos ---------- */
+
+    $("ordenar").innerHTML = Object.entries(COLUNAS).map(([k, c]) => '<option value="' + k + '">Por ' + frase(c) + "</option>").join("");
+    $("busca").value = estado.q;
+    document.querySelector('[name="em"][value="' + estado.em + '"]').checked = true;
+
+    $("filtros").addEventListener("submit", (e) => e.preventDefault());
+    $("busca").addEventListener("input", function () { estado.q = this.value; atualizar(); });
+    $("busca").addEventListener("keydown", (e) => { if (e.key === "Escape" && estado.q) { e.preventDefault(); limpar(); } });
+    $("limpar").addEventListener("click", limpar);
+    document.querySelectorAll('[name="em"]').forEach((r) => r.addEventListener("change", function () { estado.em = this.value; atualizar(); }));
+    $("ordenar").addEventListener("change", function () { ordenarPor(this.value); });
+    $("direcao").addEventListener("click", () => ordenarPor(estado.ordem));
+
+    $("painel").addEventListener("click", function (e) {
+      const coluna = e.target.closest("[data-ordem]");
+      if (coluna) {
+        ordenarPor(coluna.dataset.ordem);
+        this.querySelector('[data-ordem="' + coluna.dataset.ordem + '"]').focus();
+        return;
+      }
+      const acao = e.target.closest("[data-acao]");
+      if (!acao) return;
+      if (acao.dataset.acao === "limpar") limpar();
+      if (acao.dataset.acao === "recarregar") location.search = "";
+      if (acao.dataset.acao === "tudo") {
+        document.querySelector('[name="em"][value="tudo"]').checked = true;
+        estado.em = "tudo";
+        atualizar();
+        $("busca").focus();
+      }
+    });
+
+    document.querySelectorAll("#proto a").forEach(function (a) {
+      if ((new URLSearchParams(a.search).get("estado") || null) === simulado) a.setAttribute("aria-current", "true");
+    });
+
+    if (simulado !== "carregando") {
+      fase = simulado === "erro" ? "erro" : "pronto";
+      livros = simulado === "vazio" ? [] : EXEMPLO.map(Meta.normalize);
+    }
+    pintar();
+  })();
+  </script>
+</body>
+</html>

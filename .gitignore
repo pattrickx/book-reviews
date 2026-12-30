@@ -1,0 +1,33 @@
+# Segredos
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Python
+.venv*/
+__pycache__/
+.pytest_cache/
+*.pyc
+
+# Node / Playwright
+node_modules/
+test-results/
+playwright-report/
+shots/
+
+# Supabase CLI
+supabase/.temp/
+supabase/.branches/
+
+# Backups locais
+backups/
+.backup-*/
+*.bak
+
+# Logs, editor e SO
+*.log
+.vscode/
+.idea/
+.DS_Store

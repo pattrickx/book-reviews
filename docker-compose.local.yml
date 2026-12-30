@@ -1,0 +1,9 @@
+# Local/CI override: bind the container's 80/443 to host ports that are free.
+# Used by `make ci-up` when 80/443 are already taken (other stacks on the host).
+services:
+  book-reviews:
+    ports:
+      - "${HOST_HTTP_PORT:-8080}:80"
+      - "${HOST_HTTPS_PORT:-8443}:443"
+    environment:
+      CERTBOT_STAGING: "${CERTBOT_STAGING:-0}"

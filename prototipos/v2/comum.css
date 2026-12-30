@@ -1,0 +1,61 @@
+:root {
+  --rosa-texto: #9c3c56;
+  --muted-texto: #7b5660;
+  --erro: #a3262f;
+}
+
+.nav-link { white-space: nowrap; }
+.nav-link.active { color: var(--rosa-texto); }
+html:not(.logado) [data-so-logado],
+html.logado [data-so-visitante] { display: none !important; }
+
+:focus-visible { outline: 3px solid var(--rosa-texto); outline-offset: 2px; }
+
+.sr-only {
+  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
+  overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0;
+}
+
+.campo-erro { display: block; margin: 6px 0 0; font-size: 0.82rem; font-weight: 600; line-height: 1.35; color: var(--erro); }
+[aria-invalid="true"] { border-color: var(--erro) !important; }
+
+.lista-estado { padding: 56px 24px 60px; text-align: center; }
+.lista-estado h1, .lista-estado h2 { margin: 0 0 6px; font-size: 1.3rem; letter-spacing: -0.02em; line-height: 1.3; }
+.lista-estado p { margin: 0 auto 20px; max-width: 46ch; color: var(--muted-texto); }
+.lista-estado p:last-child { margin-bottom: 0; }
+.lista-estado .btn { margin: 4px; }
+
+.toast {
+  position: fixed; left: 50%; bottom: 24px; z-index: 60; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 6px; width: max-content; max-width: calc(100vw - 32px);
+  padding: 6px 8px 6px 20px; border-radius: 20px; background: #4a2d36; color: #fff;
+  font-size: 0.92rem; font-weight: 600; line-height: 1.35; box-shadow: 0 16px 34px rgba(74, 45, 54, 0.32);
+}
+.toast span { padding: 8px 12px 8px 0; }
+.toast.falhou { background: var(--erro); }
+.toast button {
+  flex: 0 0 auto; min-height: 44px; padding: 0 14px; border: 0; border-radius: 14px; background: none;
+  font: inherit; font-weight: 700; color: #ffd3dc; cursor: pointer;
+}
+.toast button:hover { background: rgba(255, 255, 255, 0.12); }
+.toast button:focus-visible { outline-color: #fff; outline-offset: -3px; }
+
+/* Controles exclusivos do protótipo */
+.proto { background: #3d262d; color: #f6e3e7; font-size: 0.82rem; }
+.proto .wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; padding-top: 10px; padding-bottom: 10px; }
+.proto button { padding: 6px 0; border: 0; background: none; font: inherit; color: inherit; text-decoration: underline; cursor: pointer; }
+.proto button[aria-pressed="true"] { font-weight: 700; text-decoration: none; }
+.proto b { margin-left: 10px; font-weight: 500; }
+
+@media (max-width: 640px) {
+  .nav { gap: 2px; }
+  .nav-inicio, .nav-extra { display: none; }
+}
+
+@media (max-width: 420px) {
+  html.logado .logo-texto { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}

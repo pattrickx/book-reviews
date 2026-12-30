@@ -1,0 +1,40 @@
+# Local/CI compose — same image and entrypoint as production, but bind mounts are
+# avoided and ports come from env so it never collides with a production stack
+# on 80/443. `make ci-up` uses this file.
+services:
+  book-reviews:
+    build:
+      # context is the directory containing this file (the project root)
+      context: ${CI_CONTEXT:-.}
+      dockerfile: Dockerfile
+    image: book-reviews:ci
+    container_name: book-reviews-ci
+    restart: "no"
+    ports:
+      - "${HOST_HTTP_PORT:-8080}:80"
+      - "${HOST_HTTPS_PORT:-8443}:443"
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+      CERTBOT_EMAIL: ${CERTBOT_EMAIL:-admin@example.com}
+      CERTBOT_STAGING: ${CERTBOT_STAGING:-0}
+      # CI não tem backend: sem upstream "backend", o nginx não sobe (nginx -t
+      # aborta com host not found). Força modo HTTP-only sem bloco HTTPS/upstream.
+      NO_BACKEND: ${NO_BACKEND:-1}
+    tmpfs:
+      - /tmp
+      - /var/run
+      - /run/nginx
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      # sem volume para cert/nginx, o entrypoint cai em /tmp (modo HTTP-only)
+      - nginx-cache:/var/cache/nginx:rw
+    read_only: true
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+volumes:
+  nginx-cache:

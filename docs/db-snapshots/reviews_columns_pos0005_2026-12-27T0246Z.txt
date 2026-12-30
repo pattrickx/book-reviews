@@ -1,0 +1,21 @@
+id|uuid|NO|gen_random_uuid()
+slug|text|NO|
+book_title|text|NO|
+asin|text|NO|
+reviewer_rating|integer|NO|0
+affiliate_url|text|YES|
+source|text|NO|'manual'::text
+status|text|NO|'draft'::text
+created_at|timestamp with time zone|YES|now()
+book_id|uuid|YES|
+author_id|uuid|YES|
+affiliate_tag|text|YES|
+extraction_status|text|NO|'pending'::text
+reviews_author_id_fkey|FOREIGN KEY (author_id) REFERENCES authors(id)
+reviews_book_id_fkey|FOREIGN KEY (book_id) REFERENCES books(id)
+reviews_extraction_status_check|CHECK ((extraction_status = ANY (ARRAY['pending'::text, 'verified'::text, 'no_offer'::text])))
+reviews_pkey|PRIMARY KEY (id)
+reviews_reviewer_rating_check|CHECK (((reviewer_rating >= 0) AND (reviewer_rating <= 5)))
+reviews_slug_key|UNIQUE (slug)
+reviews_source_check|CHECK ((source = ANY (ARRAY['creators'::text, 'manual'::text])))
+reviews_status_check|CHECK ((status = ANY (ARRAY['draft'::text, 'published'::text])))
