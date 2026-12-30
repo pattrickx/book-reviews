@@ -54,7 +54,10 @@ jobs:
           printf '%s\n' '147.15.74.174 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIK3p/9N1Ow27OLZPzyQH0e8/RBZst1ACR80ZxMLNjHSL' > ~/.ssh/known_hosts
           printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
-          git archive --format=tar "$TARGET_SHA" -- '*.html' admin assets nginx.conf | gzip > "$RUNNER_TEMP/front.tar.gz"
+          git ls-tree -r "$TARGET_SHA" | awk -F '\t' '$1 ~ /^100(644|755) / && ($2 == "nginx.conf" || $2 ~ /^[^\/]+\.html$/ || $2 ~ /^(assets|admin)\//) {print $2}' | LC_ALL=C sort > "$RUNNER_TEMP/front-targets"
+          test -s "$RUNNER_TEMP/front-targets"
+          mapfile -t targets < "$RUNNER_TEMP/front-targets"
+          git archive --format=tar "$TARGET_SHA" -- "${targets[@]}" | gzip > "$RUNNER_TEMP/front.tar.gz"
           sha256sum "$RUNNER_TEMP/front.tar.gz" | awk '{print $1}' > "$RUNNER_TEMP/archive.sha256"
       - name: Validate host; simulate without writes
         if: ${{ inputs.simulate }}
@@ -93,7 +96,7 @@ jobs:
             [[ -s "$source/manifest" ]] || { echo 'Manifesto vazio' >&2; return 1; }
             while IFS=$'\t' read -r state rel hash extra || [[ -n "${state:-}${rel:-}${hash:-}${extra:-}" ]]; do
               [[ -n "$state" && -n "$rel" && -n "$hash" && -z "${extra:-}" ]] || { echo 'Manifesto truncado/inválido' >&2; return 1; }
-              case "$rel" in *.html|admin/*|assets/*|nginx.conf) ;; *) echo "Caminho não autorizado: $rel" >&2; return 1;; esac
+              case "$rel" in */*) case "$rel" in admin/*|assets/*) ;; *) echo "Caminho não autorizado" >&2; return 1;; esac;; *.html|nginx.conf) ;; *) echo "Caminho não autorizado: $rel" >&2; return 1;; esac
               [[ "$rel" != /* && "/$rel/" != *"/../"* && "/$rel/" != *"/./"* && "$rel" != *//* && "$rel" != */ && "$rel" != *$'\n'* && "$rel" != *$'\r'* && "$rel" != *$'\t'* ]] || { echo "Caminho inválido: $rel" >&2; return 1; }
               [[ -z "$prev" || "$rel" > "$prev" ]] || { echo 'Manifesto duplicado ou fora de ordem' >&2; return 1; }; prev=$rel
               file="$root/$rel"; local parent="$root"
@@ -115,9 +118,10 @@ jobs:
             expected=$(awk -F '\t' '$1=="existing" {print $2}' "$source/manifest" | LC_ALL=C sort)
             actual=$(cd "$source/files" && find . -type f -printf '%P\n' | LC_ALL=C sort)
             [[ -z "$(find "$source/files" ! -type f ! -type d -print -quit)" && "$expected" == "$actual" ]] || { echo 'Conjunto/tipos de cópias divergente' >&2; return 1; }
-            if [[ -n "${artifact_targets:-}" ]]; then
-              [[ "$(cut -f2 "$source/manifest")" == "$(cat "$artifact_targets")" ]] || { echo "Manifesto não corresponde ao artefato" >&2; return 1; }
-            fi
+            local trusted="${artifact_inventory:-}"
+            if [[ -n "${artifact_targets:-}" && -s "$artifact_targets" && ! -L "$artifact_targets" ]]; then trusted=$(cat "$artifact_targets"); fi
+            [[ -n "$trusted" ]] || { echo 'Fonte confiável do inventário ausente' >&2; return 1; }
+            [[ "$(cut -f2 "$source/manifest")" == "$trusted" ]] || { echo "Manifesto não corresponde ao artefato" >&2; return 1; }
           }
           rollback() {
             rc=$?
@@ -142,7 +146,7 @@ jobs:
           test -s "$stage-targets" || { echo 'Artefato sem arquivos' >&2; exit 1; }
           while IFS= read -r rel; do
             rel=${rel#./}
-            case "$rel" in *.html|admin/*|assets/*|nginx.conf) ;; *) echo "Alvo não permitido: $rel" >&2; exit 1;; esac
+            case "$rel" in */*) case "$rel" in admin/*|assets/*) ;; *) echo "Caminho não autorizado" >&2; exit 1;; esac;; *.html|nginx.conf) ;; *) echo "Alvo não permitido: $rel" >&2; exit 1;; esac
             [[ "$rel" != /* && "/$rel/" != *"/../"* && "/$rel/" != *"/./"* && "$rel" != *//* && "$rel" != */ ]] || { echo "Caminho inválido: $rel" >&2; exit 1; }
             target="$root/$rel"; parent="$root"; IFS=/ read -ra parts <<< "$rel"
             for ((i=0;i<${#parts[@]}-1;i++)); do parent="$parent/${parts[$i]}"; [[ ! -L "$parent" && ( ! -e "$parent" || -d "$parent" ) ]] || { echo "Pai symlink inválido: $rel" >&2; exit 1; }; done
@@ -150,7 +154,10 @@ jobs:
               echo "Alvo preexistente ilegível ou inválido: $rel" >&2; exit 1
             fi
           done < "$stage-targets"
-          sudo -n install -d -o "$(id -un)" -g "$(id -gn)" -m 0755 "$backup"
+          # Atomic exclusive creation: reruns never touch an existing recovery point.
+          sudo -n mkdir -- "$backup" || { echo 'Backup já existe; tentativa recusada sem alterar ponto anterior' >&2; exit 1; }
+          sudo -n chown "$(id -un):$(id -gn)" "$backup"
+          chmod 0755 "$backup"
           sudo -n install -d -o "$(id -un)" -g "$(id -gn)" -m 0755 "$backup/files"
           : > "$backup/manifest"
           while IFS= read -r rel; do

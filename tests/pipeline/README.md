@@ -1,6 +1,6 @@
 # Harness isolado de deploy/rollback
 
-Execute na raiz do repositório com `timeout 900 bash tests/pipeline/run.sh`; argumentos opcionais selecionam cenários numerados de 1 a 13. Sem argumentos, executa os 8 obrigatórios e 5 extras. O teste usa Docker-in-Docker descartável; não conecta a uma VPS real nem altera os contêineres do host. Os arquivos do repositório entram somente leitura e os workflows são lidos sem modificação.
+Execute na raiz do repositório com `timeout 900 bash tests/pipeline/run.sh`; argumentos opcionais selecionam cenários numerados de 1 a 20. Sem argumentos, executa os 8 obrigatórios e 12 extras. O teste usa Docker-in-Docker descartável; não conecta a uma VPS real nem altera os contêineres do host. Os arquivos do repositório entram somente leitura e os workflows são lidos sem modificação.
 
 ## Cenários
 
@@ -17,6 +17,15 @@ Execute na raiz do repositório com `timeout 900 bash tests/pipeline/run.sh`; ar
 11. Commits sem CI bem-sucedido bloqueados para front e backend.
 12. Arquivo legado ilegível fora dos alvos preservado; alvo real ilegível recusado antes de alterações.
 13. Falha injetada após escrita; restauração automática integral do front e health HTTP.
+
+## Fonte confiável e regressões adicionais
+
+14–17 preservam recusa de cópia parcial, backup inválido, legado somente leitura e paridade dos validadores.
+18 prova recusa exclusiva no mesmo SHA/run ID; arquivos, manifesto e READY anteriores são byte-idênticos mesmo com falha de cópia preparada.
+19 compara inventário do commit candidato com backup/restore, preservando fixtures, protótipos e legado não versionado.
+20 recusa fonte ausente e inventário reduzido com hashes/contador coerentes, com zero escrita/reload, e controle positivo íntegro.
+
+O inventário usa `git ls-tree -r` do SHA candidato, somente modos 100644/100755: nginx.conf, HTMLs diretamente na raiz e arquivos sob assets/admin. O archive recebe exatamente essa lista. O rollback manual obtém o SHA do identificador solicitado `/opt/book-reviews-backup-<SHA>-<run_id>`, confirma commit e ancestralidade na main buscada do repositório confiável com checkout completo e deriva novamente a mesma lista; não lê a fonte no backup. Transmite a lista em base64 no comando SSH, sem gravar na VPS durante simulação. Compara obrigatoriamente a lista completa com o manifesto antes de escrita/reload. Fonte ausente/divergente é recusada; checksums e contador internos não estabelecem completude. O vínculo é o SHA completo do identificador do deploy, não metadados autoafirmados no backup; renomear para SHA diferente com inventário diferente é recusado. Não autentica conteúdo contra administrador que controla todo o backup; esse não é o modelo de integridade pretendido.
 
 ## Shims
 

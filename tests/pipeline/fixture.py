@@ -44,6 +44,8 @@ signal.signal(signal.SIGTERM, lambda *_: os._exit(0))
 server.serve_forever()
 ''')
     (app / 'VERSION').write_text(version + '\n')
+    fixtures=app/'tests/fixtures'; fixtures.mkdir(parents=True)
+    for name in ('one','two','three'): (fixtures/(name+'.html')).write_text('not public')
 
 
 def _commit(repo, label, date):
