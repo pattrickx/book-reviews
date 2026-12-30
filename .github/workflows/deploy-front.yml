@@ -1,0 +1,108 @@
+name: Deploy front
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: SHA completo (40 caracteres)
+        required: true
+        type: string
+      simulate:
+        description: Apenas validar e listar ações (true obrigatório fora do card CI/CD 7)
+        required: true
+        default: true
+        type: boolean
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: producao
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      TARGET_SHA: ${{ inputs.sha }}
+      SIMULATE: ${{ inputs.simulate }}
+      VPS_HOST: ${{ vars.VPS_HOST }}
+      VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+    steps:
+      - name: Validate release and CI gates
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$TARGET_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo 'SHA inválido'; exit 1; }
+          git fetch --no-tags origin main
+          git cat-file -e "$TARGET_SHA^{commit}"
+          git merge-base --is-ancestor "$TARGET_SHA" origin/main || { echo 'SHA fora da main'; exit 1; }
+          for workflow in 'CI front' 'CI back'; do
+            result=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow "$workflow" --branch main --commit "$TARGET_SHA" --json conclusion,status --jq '[.[] | select(.status == "completed" and .conclusion == "success")] | length')
+            [[ "$result" -gt 0 ]] || { echo "CI sem sucesso: $workflow"; exit 1; }
+          done
+          [[ "$VPS_HOST" == '147.15.74.174' ]] || { echo 'VPS_HOST ausente ou diferente do host aprovado'; exit 1; }
+          [[ -n "$VPS_SSH_KEY" ]] || { echo 'Secret VPS_SSH_KEY ausente'; exit 1; }
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ inputs.sha }}
+          fetch-depth: 0
+      - name: Prepare archive and pinned host key
+        run: |
+          set -euo pipefail
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' '147.15.74.174 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIK3p/9N1Ow27OLZPzyQH0e8/RBZst1ACR80ZxMLNjHSL' > ~/.ssh/known_hosts
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          git archive --format=tar "$TARGET_SHA" -- '*.html' admin assets nginx.conf | gzip > "$RUNNER_TEMP/front.tar.gz"
+          sha256sum "$RUNNER_TEMP/front.tar.gz" | awk '{print $1}' > "$RUNNER_TEMP/archive.sha256"
+      - name: Validate host; simulate without writes
+        if: ${{ inputs.simulate }}
+        run: |
+          set -euo pipefail
+          ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes ubuntu@"$VPS_HOST" 'set -eu; test "$(hostname)" = "instance-20260610-1814"; test -d /opt/book-reviews; test -f /opt/book-reviews/.env; test -f /opt/book-reviews/nginx.conf; nginx -t >/dev/null; echo "SIMULAÇÃO: host, docroot, .env e nginx válidos; nenhuma gravação. Faria backup, copiaria assets, depois HTML, atualizaria nginx.conf no mesmo arquivo e validaria/recarregaria nginx."'
+      - name: Transfer archive and expected digest
+        if: ${{ !inputs.simulate }}
+        run: |
+          scp -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes "$RUNNER_TEMP/front.tar.gz" ubuntu@"$VPS_HOST":/tmp/front-"$GITHUB_RUN_ID".tar.gz
+          scp -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes "$RUNNER_TEMP/archive.sha256" ubuntu@"$VPS_HOST":/tmp/front-"$GITHUB_RUN_ID".sha256
+      - name: Deploy; verify; automatically restore on failure
+        if: ${{ !inputs.simulate }}
+        run: |
+          set -euo pipefail
+          ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes ubuntu@"$VPS_HOST" "RUN_ID='$GITHUB_RUN_ID' TARGET_SHA='$TARGET_SHA' bash -s" <<'REMOTE'
+          set -euo pipefail
+          root=/opt/book-reviews
+          test "$(hostname)" = instance-20260610-1814
+          test -d "$root" && test -f "$root/.env"
+          archive=/tmp/front-$RUN_ID.tar.gz
+          expected=$(cat /tmp/front-$RUN_ID.sha256)
+          actual=$(sha256sum "$archive" | awk '{print $1}')
+          test "$actual" = "$expected"
+          stage=$(mktemp -d /tmp/front-stage.XXXXXX)
+          backup=/opt/book-reviews-backup-$TARGET_SHA-$RUN_ID
+          rollback() {
+            rc=$?
+            if [ "$rc" -ne 0 ] && [ -d "$backup" ]; then
+              echo 'Falha; restaurando backup automático'
+              while IFS= read -r -d '' file; do rel=${file#"$backup"/}; install -D -m "$(stat -c %a "$file")" "$file" "$root/$rel"; done < <(find "$backup" -type f -print0)
+              nginx -t && nginx -s reload || true
+            fi
+            rm -rf "$stage"
+            exit "$rc"
+          }
+          trap rollback EXIT
+          tar -xzf "$archive" -C "$stage"
+          mkdir -p "$backup"
+          while IFS= read -r -d '' file; do rel=${file#"$root"/}; mkdir -p "$backup/$(dirname "$rel")"; cp -a "$file" "$backup/$rel"; done < <(find "$root" -type f \( -name '*.html' -o -path '*/admin/*' -o -path '*/assets/*' -o -name nginx.conf \) -print0)
+          find "$stage/assets" -type f -print0 2>/dev/null | while IFS= read -r -d '' f; do rel=${f#"$stage"/}; install -D -m 0644 "$f" "$root/$rel"; done
+          find "$stage/admin" -type f ! -name '*.html' -print0 2>/dev/null | while IFS= read -r -d '' f; do rel=${f#"$stage"/}; install -D -m 0644 "$f" "$root/$rel"; done
+          find "$stage" -maxdepth 1 -type f -name '*.html' -print0 | while IFS= read -r -d '' f; do install -D -m 0644 "$f" "$root/$(basename "$f")"; done
+          find "$stage/admin" -type f -name '*.html' -print0 2>/dev/null | while IFS= read -r -d '' f; do rel=${f#"$stage"/}; install -D -m 0644 "$f" "$root/$rel"; done
+          if [ -f "$stage/nginx.conf" ]; then cat "$stage/nginx.conf" > "$root/nginx.conf"; fi
+          nginx -t && nginx -s reload
+          curl --fail --silent --show-error --max-time 20 http://127.0.0.1/ >/dev/null
+          curl --fail --silent --show-error --max-time 20 -H 'Host: bookreviews.com.br' http://127.0.0.1/ >/dev/null
+          trap - EXIT
+          rm -rf "$stage" /tmp/front-$RUN_ID.tar.gz /tmp/front-$RUN_ID.sha256
+          echo "Deploy verificado; backup: $backup"
+          REMOTE
