@@ -71,6 +71,9 @@ jobs:
           ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes ubuntu@"$VPS_HOST" "RUN_ID='$GITHUB_RUN_ID' TARGET_SHA='$TARGET_SHA' bash -s" <<'REMOTE'
           set -euo pipefail
           root=/opt/book-reviews
+          envfile=/tmp/back-$RUN_ID.env
+          stage=/tmp/back-$RUN_ID
+          mkdir -p "$stage"
           test "$(hostname)" = instance-20260610-1814
           test "$(uname -m)" = aarch64
           archive=/tmp/back-$RUN_ID.tar.gz
