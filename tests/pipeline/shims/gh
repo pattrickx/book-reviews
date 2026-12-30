@@ -1,0 +1,12 @@
+#!/bin/bash
+if [[ ${1-} == run && ${2-} == list ]]; then
+  sha=
+  while (($#)); do
+    if [[ $1 == --commit && $# -ge 2 ]]; then sha=$2; break; fi
+    shift
+  done
+  [[ -n $sha ]] || { printf '0\n'; exit 0; }
+  grep -Fxq -- "$sha" /tmp/harness/green-shas 2>/dev/null && printf '1\n' || printf '0\n'
+  exit 0
+fi
+exit 2

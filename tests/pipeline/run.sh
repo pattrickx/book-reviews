@@ -2,9 +2,11 @@
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 name="pipeline-harness-$(openssl rand -hex 6)"
-cleanup(){ docker rm -f "$name" >/dev/null 2>&1 || true; }
+image_dir=$(mktemp -d "${TMPDIR:-/tmp}/pipeline-images.XXXXXX")
+cleanup(){ rm -rf "$image_dir"; }
 trap cleanup EXIT INT TERM
-# Build harness image only; nested Docker runs inside its isolated dind daemon.
+# Seed isolated dind with cached images; nested builds need no image pulls.
+docker save nginx:alpine python:3.12-alpine -o "$image_dir/base-images.tar"
 docker build -t "$name" -f tests/pipeline/Dockerfile tests/pipeline
-docker run --privileged --name "$name" --hostname instance-20260610-1814 \
-  -v "$PWD:/repo:ro" "$name" "$@"
+docker run --rm --privileged --hostname instance-20260610-1814 \
+  -v "$PWD:/repo:ro" -v "$image_dir:/seed:ro" "$name" "$@"

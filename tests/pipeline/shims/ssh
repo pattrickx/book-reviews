@@ -1,0 +1,25 @@
+#!/bin/bash
+set -u
+strict=0
+dest=
+args=()
+while (($#)); do
+  case "$1" in
+    -i|-o)
+      (($# >= 2)) || { echo 'ssh: argumento ausente' >&2; exit 255; }
+      [[ "$1" == -o && "$2" == *StrictHostKeyChecking=yes* ]] && strict=1
+      shift 2
+      ;;
+    ubuntu@147.15.74.174)
+      dest=$1
+      shift
+      break
+      ;;
+    -* ) echo 'ssh: opções/destino inválidos' >&2; exit 255 ;;
+    *) dest=$1; shift; break ;;
+  esac
+done
+[[ $strict == 1 && $dest == ubuntu@147.15.74.174 && $# -gt 0 ]] || { echo 'ssh: destino ou StrictHostKeyChecking inválido' >&2; exit 255; }
+command="$*"
+uid_home=$(getent passwd ubuntu | cut -d: -f6)
+exec sudo -u ubuntu env HOME="$uid_home" PATH="/harness/shims:$PATH" bash -c "$command"
