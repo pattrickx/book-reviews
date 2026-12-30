@@ -144,10 +144,21 @@ def main():
     harness_dir=pathlib.Path('/tmp/harness'); harness_dir.mkdir(parents=True,exist_ok=True); harness_dir.chmod(0o777)
     ops=pathlib.Path('/tmp/harness/docker-operations'); ops.write_text(''); ops.chmod(0o666); (harness_dir/'record-docker-operations').write_text('1')
     siteops=pathlib.Path('/tmp/harness/site-operations'); siteops.write_text(''); siteops.chmod(0o666); (harness_dir/'record-site-operations').write_text('1')
+    checksums=harness_dir/'legacy-checksums'; checksums.write_text(''); checksums.chmod(0o666); (harness_dir/'record-legacy-checksums').write_text('1')
     before_legacy=vps.hashes(); rc,out=wf('rollback-front',backup=str(backup),simulate='true'); check(rc==0 and 'LEGADO: simulação somente leitura' in out and 'SHA256SUMS conferidos' in out and vps.hashes()==before_legacy,'legacy simulation failed or mutated site')
-    rc_real,out_real=wf('rollback-front',backup=str(backup),simulate='false'); out+=out_real; check(rc_real!=0 and ('somente em simulação' in out_real or 'Backup inválido' in out_real) and vps.hashes()==before_legacy,'legacy real restore was not refused')
-    (backup/'files/nginx.conf').write_bytes(b'corrupt'); rc_bad,out_bad=wf('rollback-front',backup=str(backup),simulate='true'); out+=out_bad; check(rc_bad!=0 and 'Integridade do backup legado inválida' in out_bad and vps.hashes()==before_legacy,'corrupt legacy simulation accepted or changed site')
+    check(len(checksums.read_text().splitlines())==1 and ops.read_text()=='' and siteops.read_text()=='','valid legacy must verify checksums exactly once without site operations')
+    print('  legacy intact: checksum checks=1; site writes=0; reloads=0')
+    checksums.write_text('')
+    # Benign extra inventory entry must fail before any checksum verification.
+    extra=backup/'files/assets/unlisted.txt'; extra.parent.mkdir(); extra.write_text('benign inventory mismatch')
+    rc_inventory,out_inventory=wf('rollback-front',backup=str(backup),simulate='true'); out+=out_inventory
+    check(rc_inventory!=0 and 'Cobertura/arquivos extras' in out_inventory and checksums.read_text()=='' and ops.read_text()=='' and siteops.read_text()=='' and vps.hashes()==before_legacy,'invalid inventory verified checksums or wrote/reloaded')
+    print('  legacy inventory mismatch: refused; checksum checks=0; site writes=0; reloads=0')
+    extra.unlink(); extra.parent.rmdir()
+    rc_real,out_real=wf('rollback-front',backup=str(backup),simulate='false'); out+=out_real; check(rc_real!=0 and ('somente em simulação' in out_real or 'Backup inválido' in out_real) and vps.hashes()==before_legacy and checksums.read_text()=='' and ops.read_text()=='' and siteops.read_text()=='','legacy real restore was not refused before operations')
+    (backup/'files/nginx.conf').write_bytes(b'corrupt'); rc_bad,out_bad=wf('rollback-front',backup=str(backup),simulate='true'); out+=out_bad; check(rc_bad!=0 and 'Integridade do backup legado inválida' in out_bad and vps.hashes()==before_legacy and len(checksums.read_text().splitlines())==1,'corrupt legacy simulation accepted or changed site')
     check(ops.read_text()=='' and siteops.read_text()=='','legacy wrote/reloaded')
+    (harness_dir/'record-legacy-checksums').unlink()
    elif n==17:
     import hashlib
     definitions=[]

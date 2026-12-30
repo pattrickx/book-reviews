@@ -1,0 +1,6 @@
+#!/bin/bash
+set -eu
+if [[ -f /tmp/harness/record-legacy-checksums && "$*" == *'--check /opt/book-reviews-release-backup-625213d0-20261230T130316Z/SHA256SUMS'* ]]; then
+  printf '%s\n' "$*" >> /tmp/harness/legacy-checksums
+fi
+exec /usr/bin/sha256sum "$@"
