@@ -104,6 +104,16 @@ def test_post_saves_only_informed_book_data(monkeypatch):
     assert not set(META) & set(reviews.inserted[0])  # metadado não vai para reviews
 
 
+def test_post_saves_all_book_metadata(monkeypatch):
+    values = {"book_author": "Agustina", "book_year": 2022,
+              "book_isbn": "9786555981889", "book_genre": "Distópico"}
+    books = Books()
+    r, _ = _post(monkeypatch, values, books)
+    assert r.status_code == 201
+    assert {field: r.json()[field] for field in META} == values
+    assert {field: books.rows[ASIN][field] for field in META} == values
+
+
 def test_post_updates_existing_book_without_wiping(monkeypatch):
     books = Books([{"asin": ASIN, "extraction_status": "verified", "book_isbn": "6555981881"}])
     r, _ = _post(monkeypatch, {"book_year": 2022}, books)
@@ -138,7 +148,7 @@ def test_post_book_failure_creates_no_review(monkeypatch):
 def test_post_without_session_is_denied_and_writes_nothing(monkeypatch):
     books = Books()
     r, reviews = _post(monkeypatch, {"book_genre": "Terror"}, books, auth=False)
-    assert r.status_code in (401, 403, 503)
+    assert r.status_code == 401
     assert not books.rows and not reviews.inserted
 
 
