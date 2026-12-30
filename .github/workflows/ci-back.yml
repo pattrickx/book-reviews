@@ -2,7 +2,7 @@ name: CI back
 on:
   pull_request:
     branches: [main]
-    paths: ['app/**', 'nginx.conf', '.github/workflows/ci-back.yml']
+    paths: ['app/**', 'nginx.conf', '.github/workflows/ci-back.yml', '.github/workflows/deploy-front.yml', '.github/workflows/rollback-front.yml']
   push:
     branches: [main]
 permissions:

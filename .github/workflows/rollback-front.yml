@@ -1,0 +1,67 @@
+name: Rollback front
+on:
+  workflow_dispatch:
+    inputs:
+      backup:
+        description: Caminho absoluto do backup a restaurar no docroot
+        required: true
+        type: string
+      simulate:
+        description: Apenas validar e listar ações
+        required: true
+        default: true
+        type: boolean
+permissions:
+  contents: read
+concurrency:
+  group: producao
+  cancel-in-progress: false
+jobs:
+  rollback:
+    runs-on: ubuntu-latest
+    env:
+      BACKUP_PATH: ${{ inputs.backup }}
+      SIMULATE: ${{ inputs.simulate }}
+      VPS_HOST: ${{ vars.VPS_HOST }}
+      VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+    steps:
+      - name: Validate backup path and host
+        run: |
+          set -euo pipefail
+          [[ "$BACKUP_PATH" =~ ^/opt/book-reviews-backup-[A-Za-z0-9._-]+$ ]] || { echo 'Caminho de backup inválido'; exit 1; }
+          [[ "$VPS_HOST" == '147.15.74.174' ]] || { echo 'VPS_HOST ausente ou diferente do host aprovado'; exit 1; }
+          [[ -n "$VPS_SSH_KEY" ]] || { echo 'Secret VPS_SSH_KEY ausente'; exit 1; }
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' '147.15.74.174 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIK3p/9N1Ow27OLZPzyQH0e8/RBZst1ACR80ZxMLNjHSL' > ~/.ssh/known_hosts
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
+      - name: Simulate; no changes
+        if: ${{ inputs.simulate }}
+        run: |
+          set -euo pipefail
+          ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes ubuntu@"$VPS_HOST" "BACKUP_PATH='$BACKUP_PATH' bash -s" <<'REMOTE'
+          set -euo pipefail
+          test "$(hostname)" = instance-20260610-1814
+          test -d /opt/book-reviews && test -f /opt/book-reviews/.env
+          test -d "$BACKUP_PATH" && test -f "$BACKUP_PATH/nginx.conf"
+          echo "SIMULAÇÃO: backup existe e host/docroot válidos; nenhuma gravação. Restauraria os arquivos do backup e validaria nginx."
+          REMOTE
+      - name: Restore and verify
+        if: ${{ !inputs.simulate }}
+        run: |
+          set -euo pipefail
+          ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes ubuntu@"$VPS_HOST" "BACKUP_PATH='$BACKUP_PATH' bash -s" <<'REMOTE'
+          set -euo pipefail
+          test "$(hostname)" = instance-20260610-1814
+          root=/opt/book-reviews
+          test -d "$root" && test -f "$root/.env" && test -d "$BACKUP_PATH"
+          while IFS= read -r -d '' file; do
+            rel=${file#"$BACKUP_PATH"/}
+            case "$rel" in .env|../*|/*) echo 'Arquivo de backup não permitido' >&2; exit 1;; esac
+            install -D -m "$(stat -c %a "$file")" "$file" "$root/$rel"
+          done < <(find "$BACKUP_PATH" -type f -print0)
+          nginx -t
+          nginx -s reload
+          curl --fail --silent --show-error --max-time 20 http://127.0.0.1/ >/dev/null
+          curl --fail --silent --show-error --max-time 20 -H 'Host: bookreviews.com.br' http://127.0.0.1/ >/dev/null
+          echo "Rollback restaurado e verificado de $BACKUP_PATH"
+          REMOTE
