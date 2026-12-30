@@ -41,13 +41,43 @@ jobs:
           ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes ubuntu@"$VPS_HOST" "BACKUP_PATH='$BACKUP_PATH' bash -s" <<'REMOTE'
           set -euo pipefail
           test "$(hostname)" = instance-20260610-1814
-          test -d /opt/book-reviews && test -f /opt/book-reviews/.env
-          source="$BACKUP_PATH"
-          test -d "$source/files" && test -f "$source/manifest" || { echo 'Backup inválido: manifest/files ausentes' >&2; exit 1; }
-          while IFS="$(printf '\t')" read -r state rel; do
-            case "$state:$rel" in existing:*.html|existing:admin/*|existing:assets/*|existing:nginx.conf) test -f "$source/files/$rel" && test -r "$source/files/$rel" || { echo "Backup parcial/inválido: $rel" >&2; exit 1; };; new:*.html|new:admin/*|new:assets/*|new:nginx.conf) ;; *) echo "Manifest inválido: $state $rel" >&2; exit 1;; esac
-          done < "$source/manifest"
-          echo "SIMULAÇÃO: backup completo e host/docroot válidos; nenhuma gravação. Restauraria alvos existentes e removeria alvos novos de $source."
+          root=/opt/book-reviews; source="$BACKUP_PATH"
+          test -d "$root" && test -f "$root/.env"
+          validate_v1() {
+            test -d "$source/files" && test -f "$source/manifest" && test -f "$source/READY" || { echo 'Backup inválido: READY/manifest/files ausentes' >&2; return 1; }
+            local version total digest expected count=0 prev='' state rel file hash line
+            version=$(sed -n 's/^version=//p' "$source/READY"); total=$(sed -n 's/^total=//p' "$source/READY"); digest=$(sed -n 's/^manifest_sha256=//p' "$source/READY")
+            [[ "$version" == 1 && "$total" =~ ^[1-9][0-9]*$ && "$digest" =~ ^[0-9a-f]{64}$ && "$(wc -l < "$source/READY" | tr -d ' ')" == 3 ]] || { echo 'READY v1 inválido' >&2; return 1; }
+            expected=$(sha256sum "$source/manifest" | awk '{print $1}'); [[ "$digest" == "$expected" ]] || { echo 'Integridade do manifesto inválida' >&2; return 1; }
+            [[ -s "$source/manifest" ]] || { echo 'Manifesto vazio' >&2; return 1; }
+            while IFS=$'\t' read -r state rel hash extra || [[ -n "${state:-}${rel:-}${hash:-}${extra:-}" ]]; do
+              [[ -n "$state" && -n "$rel" && -n "$hash" && -z "${extra:-}" ]] || { echo 'Manifesto truncado/inválido' >&2; return 1; }
+              case "$rel" in *.html|admin/*|assets/*|nginx.conf) ;; *) echo "Caminho não autorizado: $rel" >&2; return 1;; esac
+              [[ "$rel" != /* && "/$rel/" != *"/../"* && "/$rel/" != *"/./"* ]] || { echo "Caminho inválido: $rel" >&2; return 1; }
+              [[ -z "$prev" || "$rel" > "$prev" ]] || { echo 'Manifesto duplicado ou fora de ordem' >&2; return 1; }; prev=$rel
+              file="$root/$rel"; local parent="$root"
+              IFS=/ read -ra parts <<< "$rel"; local i
+              for ((i=0;i<${#parts[@]}-1;i++)); do parent="$parent/${parts[$i]}"; [[ ! -L "$parent" ]] || { echo "Symlink em pai: $rel" >&2; return 1; }; done
+              [[ ! -L "$file" ]] || { echo "Symlink no alvo: $rel" >&2; return 1; }
+              if [[ "$state" == existing ]]; then
+                [[ -f "$source/files/$rel" && -r "$source/files/$rel" && ! -L "$source/files/$rel" && "$hash" =~ ^[0-9a-f]{64}$ ]] || { echo "Cópia inválida: $rel" >&2; return 1; }
+                local bparent="$source/files"; for ((i=0;i<${#parts[@]}-1;i++)); do bparent="$bparent/${parts[$i]}"; [[ ! -L "$bparent" ]] || { echo "Symlink no backup: $rel" >&2; return 1; }; done
+                [[ "$(sha256sum "$source/files/$rel" | awk '{print $1}')" == "$hash" && ( ! -e "$file" || -f "$file" ) ]] || { echo "Hash/estado da cópia inválido: $rel" >&2; return 1; }
+              elif [[ "$state" == new ]]; then
+                [[ "$hash" == '-' ]] || { echo "Hash inválido para new: $rel" >&2; return 1; }
+                [[ ! -e "$source/files/$rel" && ( ! -e "$file" || -f "$file" ) ]] || { echo "Estado new divergente: $rel" >&2; return 1; }
+              else echo "Estado inválido: $state" >&2; return 1; fi
+              count=$((count+1))
+            done < "$source/manifest"
+            [[ "$count" -eq "$total" ]] || { echo 'Total do manifesto divergente' >&2; return 1; }
+          }
+          if [[ -f "$source/READY" ]]; then validate_v1
+          elif [[ "$source" == /opt/book-reviews-release-backup-625213d0-20261230T130316Z ]]; then
+            test -d "$source/files" && test -f "$source/manifest" && [[ -s "$source/manifest" ]] || { echo 'Backup legado estrutural inválido' >&2; exit 1; }
+            while IFS=$'\t' read -r state rel; do case "$state:$rel" in existing:*.html|existing:admin/*|existing:assets/*|existing:nginx.conf) [[ -f "$source/files/$rel" && -r "$source/files/$rel" && ! -L "$source/files/$rel" ]] || { echo "Backup legado inválido: $rel" >&2; exit 1; };; *) echo 'Manifesto legado inválido' >&2; exit 1;; esac; done < "$source/manifest"
+            echo 'LEGADO: validação estrutural somente leitura; não comprova completude nem integridade v1.'
+          else echo 'Backup inválido: READY ausente' >&2; exit 1; fi
+          echo "SIMULAÇÃO: backup validado; nenhuma gravação. Restauraria alvos de $source."
           REMOTE
       - name: Restore and verify
         if: ${{ !inputs.simulate }}
@@ -56,16 +86,27 @@ jobs:
           ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes ubuntu@"$VPS_HOST" "BACKUP_PATH='$BACKUP_PATH' bash -s" <<'REMOTE'
           set -euo pipefail
           test "$(hostname)" = instance-20260610-1814
-          root=/opt/book-reviews
-          source="$BACKUP_PATH"
-          test -d "$root" && test -f "$root/.env" && test -d "$source/files" && test -f "$source/manifest" || { echo 'Backup inválido: manifest/files ausentes' >&2; exit 1; }
-          # Validate every entry before touching the document root.
-          while IFS="$(printf '\t')" read -r state rel; do
-            case "$state:$rel" in existing:*.html|existing:admin/*|existing:assets/*|existing:nginx.conf) test -f "$source/files/$rel" && test -r "$source/files/$rel" || { echo "Backup parcial/inválido: $rel" >&2; exit 1; };; new:*.html|new:admin/*|new:assets/*|new:nginx.conf) ;; *) echo "Manifest inválido: $state $rel" >&2; exit 1;; esac
+          root=/opt/book-reviews; source="$BACKUP_PATH"
+          test -d "$root" && test -f "$root/.env" && test -d "$source/files" && test -f "$source/manifest" && test -f "$source/READY" || { echo 'Backup inválido: READY/manifest/files ausentes' >&2; exit 1; }
+          version=$(sed -n 's/^version=//p' "$source/READY"); total=$(sed -n 's/^total=//p' "$source/READY"); digest=$(sed -n 's/^manifest_sha256=//p' "$source/READY")
+          [[ "$version" == 1 && "$total" =~ ^[1-9][0-9]*$ && "$digest" =~ ^[0-9a-f]{64}$ && -s "$source/manifest" ]] || { echo 'READY/manifest v1 inválido' >&2; exit 1; }
+          [[ "$(wc -l < "$source/READY" | tr -d ' ')" == 3 && "$(sha256sum "$source/manifest" | awk '{print $1}')" == "$digest" ]] || { echo 'READY v1/integridade inválida' >&2; exit 1; }
+          count=0; prev=''
+          while IFS=$'\t' read -r state rel hash extra || [[ -n "${state:-}${rel:-}${hash:-}${extra:-}" ]]; do
+            [[ -n "$state" && -n "$rel" && -n "$hash" && -z "${extra:-}" ]] || { echo 'Manifesto truncado/inválido' >&2; exit 1; }
+            [[ "$rel" != /* && "$rel" != *..* && "$rel" != *//* && ( -z "$prev" || "$rel" > "$prev" ) ]] || { echo "Caminho/ordem do manifesto inválidos: $rel" >&2; exit 1; }; prev=$rel
+            case "$rel" in *.html|admin/*|assets/*|nginx.conf) ;; *) echo "Caminho não autorizado: $rel" >&2; exit 1;; esac
+            IFS=/ read -ra parts <<< "$rel"; parent="$root"; bparent="$source/files"; for ((i=0;i<${#parts[@]}-1;i++)); do parent="$parent/${parts[$i]}"; bparent="$bparent/${parts[$i]}"; [[ ! -L "$parent" && ! -L "$bparent" ]] || { echo "Symlink em pai: $rel" >&2; exit 1; }; done
+            target="$root/$rel"; backup_file="$source/files/$rel"; [[ ! -L "$target" ]] || { echo "Symlink no alvo: $rel" >&2; exit 1; }
+            if [[ "$state" == existing ]]; then [[ "$hash" =~ ^[0-9a-f]{64}$ && -f "$backup_file" && -r "$backup_file" && ! -L "$backup_file" && ( ! -e "$target" || -f "$target" ) && "$(sha256sum "$backup_file" | awk '{print $1}')" == "$hash" ]] || { echo "Cópia/estado inválido: $rel" >&2; exit 1; }
+            elif [[ "$state" == new ]]; then [[ "$hash" == '-' && ! -e "$backup_file" && ( ! -e "$target" || -f "$target" ) ]] || { echo "Estado new inválido: $rel" >&2; exit 1; }
+            else echo "Estado inválido: $state" >&2; exit 1; fi
+            count=$((count+1))
           done < "$source/manifest"
-          while IFS="$(printf '\t')" read -r state rel; do
-            if [ "$state" = new ]; then rm -f -- "$root/$rel"
-            elif [ "$rel" = nginx.conf ]; then cat "$source/files/$rel" > "$root/$rel"
+          [[ "$count" -eq "$total" ]] || { echo 'Total do manifesto divergente' >&2; exit 1; }
+          while IFS=$'\t' read -r state rel hash; do
+            if [[ "$state" == new ]]; then rm -f -- "$root/$rel"
+            elif [[ "$rel" == nginx.conf ]]; then cat "$source/files/$rel" > "$root/$rel"
             else install -D -m "$(stat -c %a "$source/files/$rel")" "$source/files/$rel" "$root/$rel"; fi
           done < "$source/manifest"
           docker exec book-reviews-web nginx -t

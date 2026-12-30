@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Executor for workflows inside the isolated DIND harness."""
 import contextlib, io, os, pathlib, re, secrets, subprocess, sys, tempfile, time
-ROOT=pathlib.Path('/repo'); SCENARIOS={1:'deploy-front ok',2:'deploy-front frontbad',3:'deploy-front then rollback-front',4:'rollback-front invalid paths',5:'deploy-back ok',6:'deploy-back back80',7:'deploy-back then rollback-back',8:'rollback-back invalid names',9:'deploy-back fail rename rollback',10:'deploy-back fail run',11:'noci deploy front/back',12:'front unreadable-target guard and unrelated legacy file',13:'front rollback after post-write failure'}
+ROOT=pathlib.Path('/repo'); SCENARIOS={1:'deploy-front ok',2:'deploy-front frontbad',3:'deploy-front then rollback-front',4:'rollback-front invalid paths',5:'deploy-back ok',6:'deploy-back back80',7:'deploy-back then rollback-back',8:'rollback-back invalid names',9:'deploy-back fail rename rollback',10:'deploy-back fail run',11:'noci deploy front/back',12:'front unreadable-target guard and unrelated legacy file',13:'front rollback after post-write failure',14:'front backup-copy failure has no site writes or reload',15:'front rollback rejects invalid v1 backups before site changes'}
 
 def workflow(name):
  import yaml
@@ -46,7 +46,7 @@ def main():
  for n in selected:
   title=SCENARIOS[n]; print(f'\n=== {n}: {title} ==='); out=''; ok=False
   try:
-   if n in (1,2,3,4,11,12,13): vps.reset(shas); before=vps.hashes()
+   if n in (1,2,3,4,11,12,13,14,15): vps.reset(shas); before=vps.hashes()
    if n==1:
     rc,out=wf('deploy-front',sha=shas['ok'],simulate='false'); check(rc==0,'deploy front falhou'); check('release-ok' in pathlib.Path('/opt/book-reviews/index.html').read_text(),'release-ok ausente'); backups=list(pathlib.Path('/opt').glob('book-reviews-backup-*')); check(backups,'backup ausente'); check((backups[-1]/'files/nginx.conf').is_file() and 'new\tassets/release-extra.txt' in (backups[-1]/'manifest').read_text(),'nginx.conf ou novo alvo ausente no backup'); check(vps.http(80,'/')==200,'HTTP 80')
    elif n==2:
@@ -77,14 +77,57 @@ def main():
    elif n==11:
     old=vps.container('book-reviews-backend'); rc,out=wf('deploy-front',sha=shas['noci'],simulate='false'); check(rc!=0 and 'CI sem sucesso' in out and vps.hashes()==before,'CI front não bloqueou'); rc,o=wf('deploy-back',sha=shas['noci'],simulate='false'); out+=o; cur=vps.container('book-reviews-backend'); check(rc!=0 and 'CI sem sucesso' in o and cur['id']==old['id'] and cur['started']==old['started'],'CI back não bloqueou')
    elif n==12:
-    legacy=pathlib.Path('/opt/book-reviews/legacy-opaque.bin'); legacy.write_bytes(b'leave intact'); legacy.chmod(0)
+    legacy=pathlib.Path('/opt/book-reviews/assets/legacy-opaque.bin'); legacy.write_bytes(b'leave intact'); legacy.chmod(0)
     rc,out=wf('deploy-front',sha=shas['ok'],simulate='false'); check(rc==0,'arquivo legado ilegível bloqueou deploy'); check(legacy.read_bytes()==b'leave intact' and legacy.stat().st_mode & 0o777==0,'arquivo legado foi alterado'); legacy.chmod(0o644)
     target=pathlib.Path('/opt/book-reviews/assets/app.js'); target.chmod(0); before_target=vps.hashes()
     rc,o=wf('deploy-front',sha=shas['ok'],simulate='false'); out+=o; check(rc!=0 and 'Alvo preexistente ilegível' in o and vps.hashes()==before_target,'alvo ilegível não foi recusado antes de alterações'); target.chmod(0o644)
     invalid=pathlib.Path('/opt/book-reviews-backup-invalid'); invalid.mkdir(); (invalid/'files').mkdir(); (invalid/'manifest').write_text('existing\tnginx.conf\n')
-    before_rollback=vps.hashes(); rc,o=wf('rollback-front',backup=str(invalid),simulate='false'); out+=o; check(rc!=0 and 'Backup parcial/inválido: nginx.conf' in o and vps.hashes()==before_rollback,'backup parcial aceito ou alterou docroot')
+    before_rollback=vps.hashes(); rc,o=wf('rollback-front',backup=str(invalid),simulate='false'); out+=o; check(rc!=0 and 'Backup inválido' in o and vps.hashes()==before_rollback,'backup parcial aceito ou alterou docroot')
    elif n==13:
-    vps.fail_once('exec book-reviews-web nginx -s reload'); rc,out=wf('deploy-front',sha=shas['ok'],simulate='false'); check(rc!=0 and 'restaurando backup automático' in out and vps.hashes()==before and vps.http(80,'/')==200,'falha real pós-escrita não restaurou integralmente')
+    harness_dir=pathlib.Path('/tmp/harness'); harness_dir.mkdir(parents=True,exist_ok=True); harness_dir.chmod(0o777)
+    ops=pathlib.Path('/tmp/harness/docker-operations'); ops.write_text(''); ops.chmod(0o666); (pathlib.Path('/tmp/harness/record-docker-operations')).write_text('1')
+    site_ops=pathlib.Path('/tmp/harness/site-operations'); site_ops.write_text(''); site_ops.chmod(0o666); (pathlib.Path('/tmp/harness/record-site-operations')).write_text('1')
+    vps.fail_once('exec book-reviews-web nginx -s reload'); rc,out=wf('deploy-front',sha=shas['ok'],simulate='false'); check(rc!=0 and 'validando backup antes do restore automático' in out and vps.hashes()==before and vps.http(80,'/')==200,'falha real pós-escrita não restaurou integralmente'); check(any('nginx -s reload' in x for x in ops.read_text().splitlines()) and any(x.startswith('install ') or x.startswith('cat ') for x in site_ops.read_text().splitlines()),'controle positivo: operações de site/reload não registradas')
+   elif n==14:
+    # Fail the second backup copy; first copy is observable, docroot and nginx remain untouched.
+    harness_dir=pathlib.Path('/tmp/harness'); harness_dir.mkdir(parents=True,exist_ok=True); harness_dir.chmod(0o777)
+    marker=pathlib.Path('/tmp/harness/fail-copy-second'); marker.write_text('1'); marker.chmod(0o666)
+    record=pathlib.Path('/tmp/harness/record-backup-copies'); record.write_text('1'); record.chmod(0o666)
+    (pathlib.Path('/tmp/harness/copy-count')).unlink(missing_ok=True)
+    (pathlib.Path('/tmp/harness/copy-success')).unlink(missing_ok=True)
+    (pathlib.Path('/tmp/harness/docker-operations')).unlink(missing_ok=True)
+    docker_operations=pathlib.Path('/tmp/harness/docker-operations'); docker_operations.write_text(''); docker_operations.chmod(0o666); (pathlib.Path('/tmp/harness/record-docker-operations')).write_text('1')
+    site_operations=pathlib.Path('/tmp/harness/site-operations'); site_operations.write_text(''); site_operations.chmod(0o666); (pathlib.Path('/tmp/harness/record-site-operations')).write_text('1')
+    old_web=vps.container('book-reviews-web')
+    rc,out=wf('deploy-front',sha=shas['ok'],simulate='false')
+    copies=pathlib.Path('/tmp/harness/copy-count').read_text().strip()
+    check(rc!=0 and 'injected second backup copy failure' in out and copies=='2','falha da segunda cópia não foi injetada')
+    successful=pathlib.Path('/tmp/harness/copy-success').read_text().splitlines()
+    backups=sorted(pathlib.Path('/opt').glob('book-reviews-backup-*'))
+    copied_dest=pathlib.Path(successful[0].split()[-1]) if successful else pathlib.Path('/nonexistent')
+    check(len(successful)==1 and backups and copied_dest.is_file() and backups[-1] in copied_dest.parents,f'primeira cópia não observada; log={successful!r}; backups={[str(b) for b in backups]!r}')
+    operations_path=pathlib.Path('/tmp/harness/docker-operations')
+    check(operations_path.is_file(),'log de operações Docker ausente')
+    operations=operations_path.read_text().splitlines()
+    check(not any('nginx -s reload' in op for op in operations),'houve chamada de reload após falha do backup')
+    check(site_operations.read_text()=='','houve comando de escrita na docroot após falha do backup')
+    check(vps.hashes()==before,'falha no backup escreveu na docroot')
+   elif n==15:
+    import hashlib
+    harness_dir=pathlib.Path('/tmp/harness'); harness_dir.mkdir(parents=True,exist_ok=True); harness_dir.chmod(0o777)
+    ops=pathlib.Path('/tmp/harness/docker-operations'); ops.write_text(''); ops.chmod(0o666); (pathlib.Path('/tmp/harness/record-docker-operations')).write_text('1')
+    for variant in ('missing-ready','empty-manifest','truncated-manifest','corrupt-copy'):
+     rc,o=wf('deploy-front',sha=shas['ok'],simulate='false'); out+=o; check(rc==0,'falha preparando backup v1')
+     backup=sorted(pathlib.Path('/opt').glob('book-reviews-backup-*'))[-1]
+     if variant=='missing-ready': (backup/'READY').unlink()
+     elif variant=='empty-manifest': (backup/'manifest').write_text('');
+     elif variant=='truncated-manifest':
+      (backup/'manifest').write_text('existing\tnginx.conf\n'); digest=hashlib.sha256((backup/'manifest').read_bytes()).hexdigest(); (backup/'READY').write_text(f'version=1\ntotal=1\nmanifest_sha256={digest}\n')
+     else:
+      entry=next(line.split('\t') for line in (backup/'manifest').read_text().splitlines() if line.startswith('existing\t')); target=backup/'files'/entry[1]; target.write_bytes(target.read_bytes()+b'corrupt')
+     before_invalid=vps.hashes(); ops.write_text('')
+     r,o=wf('rollback-front',backup=str(backup),simulate='false'); out+=o
+     check(r!=0 and vps.hashes()==before_invalid and not any('nginx -s reload' in x for x in ops.read_text().splitlines()),f'{variant}: aceito ou alterou docroot/reload')
    ok=True; msg='PASS'
   except Exception as e: msg=f'FAIL: {e}'
   report=io.StringIO()

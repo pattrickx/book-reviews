@@ -1,0 +1,8 @@
+#!/bin/bash
+set -eu
+args=("$@")
+if [[ -f /tmp/harness/record-site-operations && "$*" == *'/opt/book-reviews/'* ]]; then
+  touch /tmp/harness/site-operations; sudo -n chmod 0666 /tmp/harness/site-operations
+  printf 'rm %s\n' "$*" >> /tmp/harness/site-operations
+fi
+exec /bin/rm "$@"
