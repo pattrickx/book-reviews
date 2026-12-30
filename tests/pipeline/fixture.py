@@ -62,7 +62,7 @@ def build_repo():
     run('git', 'init', '--bare', '--initial-branch=main', str(BARE))
     work = pathlib.Path('/tmp/harness/fixture-work')
     if work.exists(): shutil.rmtree(work)
-    shutil.copytree(ROOT, work, ignore=shutil.ignore_patterns('.git', 'app', 'node_modules', '.pytest_cache'))
+    shutil.copytree(ROOT, work, ignore=shutil.ignore_patterns('.git', 'app', 'node_modules', '.pytest_cache', 'pm-review-450', 'pm-review-legacy.md', 'pm-revisao-454.md', 'retorno-revisao-452.md'))
     _write_stub(work, 'base')
     run('git', 'init', '-b', 'main', str(work))
     _git(work, 'config', 'user.name', 'Pipeline Fixture')
