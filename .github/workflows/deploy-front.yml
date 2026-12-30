@@ -60,7 +60,7 @@ jobs:
         if: ${{ inputs.simulate }}
         run: |
           set -euo pipefail
-          ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes ubuntu@"$VPS_HOST" 'set -eu; test "$(hostname)" = "instance-20260610-1814"; test -d /opt/book-reviews; test -f /opt/book-reviews/.env; test -f /opt/book-reviews/nginx.conf; nginx -t >/dev/null; echo "SIMULAÇÃO: host, docroot, .env e nginx válidos; nenhuma gravação. Faria backup, copiaria assets, depois HTML, atualizaria nginx.conf no mesmo arquivo e validaria/recarregaria nginx."'
+          ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes ubuntu@"$VPS_HOST" 'set -eu; test "$(hostname)" = "instance-20260610-1814"; test -d /opt/book-reviews; test -f /opt/book-reviews/.env; test -f /opt/book-reviews/nginx.conf; docker exec book-reviews-web nginx -t >/dev/null; echo "SIMULAÇÃO: host, docroot, .env e nginx válidos; nenhuma gravação. Faria backup, copiaria assets, depois HTML, atualizaria nginx.conf no mesmo arquivo e validaria/recarregaria nginx."'
       - name: Transfer archive and expected digest
         if: ${{ !inputs.simulate }}
         run: |
@@ -86,7 +86,7 @@ jobs:
             if [ "$rc" -ne 0 ] && [ -d "$backup" ]; then
               echo 'Falha; restaurando backup automático'
               while IFS= read -r -d '' file; do rel=${file#"$backup"/}; install -D -m "$(stat -c %a "$file")" "$file" "$root/$rel"; done < <(find "$backup" -type f -print0)
-              nginx -t && nginx -s reload || true
+              docker exec book-reviews-web nginx -t && docker exec book-reviews-web nginx -s reload || true
             fi
             rm -rf "$stage"
             exit "$rc"
@@ -100,7 +100,7 @@ jobs:
           find "$stage" -maxdepth 1 -type f -name '*.html' -print0 | while IFS= read -r -d '' f; do install -D -m 0644 "$f" "$root/$(basename "$f")"; done
           find "$stage/admin" -type f -name '*.html' -print0 2>/dev/null | while IFS= read -r -d '' f; do rel=${f#"$stage"/}; install -D -m 0644 "$f" "$root/$rel"; done
           if [ -f "$stage/nginx.conf" ]; then cat "$stage/nginx.conf" > "$root/nginx.conf"; fi
-          nginx -t && nginx -s reload
+          docker exec book-reviews-web nginx -t && docker exec book-reviews-web nginx -s reload
           curl --fail --silent --show-error --max-time 20 http://127.0.0.1/ >/dev/null
           curl --fail --silent --show-error --max-time 20 -H 'Host: bookreviews.com.br' http://127.0.0.1/ >/dev/null
           trap - EXIT
