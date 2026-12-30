@@ -1,34 +1,26 @@
-# CI/CD do Livrinho (proposta — aguarda aprovação)
+# CI/CD do Livrinho (aprovado — execução nos cards CI/CD 1 a 7)
 
-## Princípios
-- Só o `main` fica em produção. Nada é publicado sem os testes verdes.
-- QA-especialista aprova o commit exato antes do deploy (o gate de produção continua no chat).
-- Deploy só pelo workflow no GitHub Actions (runner no VPS), nunca manual.
-- Rollback pelo workflow, com backup automático. Sem migração destrutiva sem aprovação.
+## Aprovado pelo Patrick (30/12)
+- Runner: **hospedado no GitHub** (não instalar serviço no VPS).
+- Chave de deploy: **reusar** `gabriella_vps` como secret `VPS_SSH_KEY` do repositório.
+- **Workflows separados** para front e back.
 
 ## Arquitetura
-1. **push em `main`** → workflow CI.
-   - Lint/compilação, `pytest app/tests`, build da imagem do backend, smoke do front com Playwright (360/390/768/1280), checagem de hashes e de que nenhum segredo vai para o repo/servido.
-   - Aprovado só com tudo verde.
-2. **deploy** → job depois do CI, em ambiente protegido `production`.
-   - SSH no VPS (`147.15.74.174`) com chave de deploy guardada como secret do GitHub.
-   - O VPS já tem acesso ao GitHub; o workflow faz `git fetch` do commit exato, `docker build` do backend com a imagem versionada pelo SHA, copia os 11 arquivos estáticos (assets antes, HTML por último) e o `nginx.conf`/compose para `/opt/book-reviews`, faz `nginx -t` + reload e recria o backend.
-   - Health: `/health` 200, `/api/reviews` com `book_author`, `/api/auth/session` 401, os 4 HTML 200. Se algo falhar, o workflow volta ao SHA anterior e avisa.
-3. **rollback** → workflow manual (dispensa `workflow_dispatch` + input do SHA anterior). Usa o backup do deploy e o container anterior.
+1. CI de front e CI de back, separados, em PR e push na `main`, com os comandos prontos pelos cards 2 e 3. Incluem busca de segredos.
+2. Deploy de front e deploy de back, separados e manuais (`workflow_dispatch` com o SHA). Recusam SHA fora da `main` ou sem CI verde. O disparo manual substitui o ambiente protegido que o plano gratuito não oferece.
+3. O runner envia o código do SHA por SSH; a VPS não precisa de credencial do GitHub. VPS é aarch64: build da imagem no host, tag pelo SHA.
+4. Front: backup, assets primeiro, HTML por último, conferir hashes. `nginx.conf` é montado como arquivo único: gravar no mesmo arquivo, sem `mv`, depois `nginx -t` e reload. Nunca apagar `/opt/book-reviews` nem o `.env`.
+5. Back: preservar o contêiner anterior e as variáveis atuais; conferir `/health`, `/api/reviews` com `book_author`, `/api/auth/session` 401.
+6. Falha na verificação: rollback automático e run vermelho. Rollback manual separado para front e back.
+7. Um deploy por vez, permissões mínimas, actions por SHA, `known_hosts`.
+8. Secrets: `VPS_SSH_KEY` e `VPS_HOST`.
+9. Teste com curl/navegador; `urllib` recebe 403 do Cloudflare.
 
-## O que precisa existir antes
-- `.github/workflows/ci.yml` e `deploy.yml` (o pipeline).
-- Secret do GitHub: `VPS_SSH_KEY` (chave de deploy, restrita ao host) e `VPS_HOST`.
-- Instalar o runner do GitHub no VPS (se usar runner hospedado, é só SSH; se usar self-hosted, instalar o serviço). Recomendo runner hospedado no início para não manter serviço novo.
-- Registrar o commit de deploy e o hash no `DEPLOYMENT_REGISTRY.md` no fim de cada deploy.
-- Corrigir, antes do primeiro pipeline:
-  - `docker-compose.yml` do repo está diferente do que roda na VPS (rede/ports/volumes) e o `deploy.sh` aponta para outro IP; o repo precisa do layout que roda.
-  - O `nginx.conf` do repo não é o endurecido da VPS (allowlist, `proxy_pass http://backend`, headers). Alinhar.
-  - `.env` da VPS com `SESSION_SECRET`/`ADMIN_PASSWORD_HASH` como variáveis (hoje são literais no compose — credencial).
-  - A imagem do backend na VPS não vem do repo (`hml-t2ddaf8b3`); o pipeline deve construir/buildar a versão aprovada.
+## Antes do primeiro deploy (obrigatório)
+- Repositório alinhar o `nginx.conf` endurecido e o layout do backend que roda na VPS.
+- `.env` da VPS com `SESSION_SECRET`/`ADMIN_PASSWORD_HASH` como variáveis (hoje literais no compose da VPS).
+- Imagem do backend na VPS vem do repo (build pelo SHA), não da imagem antiga `hml-t2ddaf8b3`.
+- QA aprova o SHA e a segurança aprova o PR do workflow.
 
-## O que preciso de você para aprovar
-1. Runner: **hospedado no GitHub** (mais simples) ou **self-hosted no VPS** (mais controle, mais manutenção)?
-2. A chave de deploy no GitHub: criar chave nova (precisa que você autorize criar/rever) ou reusar a `gabriella_vps`?
-3. Deploy do front e back no mesmo workflow, ou separado (back mais lento, front mais rápido)?
-4. Aprovado = você diz que o plano está ok; a partir daí eu abro os cards de execução.
+## Regra
+Deploy só após QA aprovado e segurança aprovada. Rollback pelo workflow, com backup.
