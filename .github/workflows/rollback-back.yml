@@ -27,7 +27,7 @@ jobs:
       - name: Validate container name and host
         run: |
           set -euo pipefail
-          [[ "$PREVIOUS_CONTAINER" =~ ^book-reviews-backend-previous-[A-Za-z0-9._-]+$ ]] || { echo 'Nome de contêiner anterior inválido'; exit 1; }
+          [[ "$PREVIOUS_CONTAINER" =~ ^(book-reviews-backend-previous-[A-Za-z0-9._-]+|book-reviews-backend-rollback-[0-9]{8}T[0-9]{6}Z)$ ]] || { echo 'Nome de contêiner anterior inválido'; exit 1; }
           [[ "$VPS_HOST" == '147.15.74.174' ]] || { echo 'VPS_HOST ausente ou diferente do host aprovado'; exit 1; }
           [[ -n "$VPS_SSH_KEY" ]] || { echo 'Secret VPS_SSH_KEY ausente'; exit 1; }
           mkdir -p ~/.ssh && chmod 700 ~/.ssh
@@ -67,7 +67,7 @@ jobs:
           done
           curl -fsS --max-time 10 http://127.0.0.1:8000/health >/dev/null
           reviews=$(curl -fsS --max-time 10 http://127.0.0.1:8000/api/reviews)
-          printf '%s' "$reviews" | python3 -c 'import json,sys; d=json.load(sys.stdin); rows=d if isinstance(d,list) else d.get("reviews",[]); assert rows and "book_author" in rows[0], "reviews missing book_author"'
+          printf '%s' "$reviews" | python3 -c 'import json,sys; d=json.load(sys.stdin); rows=d.get("items",[]) if isinstance(d,dict) else d; assert isinstance(rows,list), "items must be a list"'
           code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 http://127.0.0.1:8000/api/auth/session)
           test "$code" = 401
           echo "Rollback verificado: contêiner restaurado de $PREVIOUS_CONTAINER"

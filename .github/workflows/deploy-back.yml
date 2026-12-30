@@ -57,7 +57,7 @@ jobs:
         if: ${{ inputs.simulate }}
         run: |
           set -euo pipefail
-          ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes ubuntu@"$VPS_HOST" 'set -eu; test "$(hostname)" = "instance-20260610-1814"; test -d /opt/book-reviews; test "$(uname -m)" = aarch64; docker inspect book-reviews-backend >/dev/null; docker inspect -f "{{.HostConfig.RestartPolicy.Name}}" book-reviews-backend | grep -Eq "always|unless-stopped"; docker inspect -f "{{range $n, $v := .NetworkSettings.Networks}}{{$n}} {{end}}" book-reviews-backend | grep -q "book-reviews_book-reviews-external"; echo "SIMULAÇÃO: host, arquitetura, backend e rede validados; nenhuma gravação. Faria transferência do código, build ARM64, captura protegida do ambiente ativo, troca atômica preservando o contêiner anterior e verificações HTTP."
+          ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes ubuntu@"$VPS_HOST" 'set -eu; test "$(hostname)" = "instance-20260610-1814"; test -d /opt/book-reviews; test "$(uname -m)" = aarch64; docker inspect book-reviews-backend >/dev/null; docker inspect -f "{{.HostConfig.RestartPolicy.Name}}" book-reviews-backend | grep -Eq "always|unless-stopped"; docker inspect -f "{{range $n, $v := .NetworkSettings.Networks}}{{$n}} {{end}}" book-reviews-backend | grep -q "book-reviews_book-reviews-external"; echo "SIMULAÇÃO: host, arquitetura, backend e rede validados; nenhuma gravação. Faria transferência do código, build ARM64, captura protegida do ambiente ativo, troca atômica preservando o contêiner anterior e verificações HTTP."'
       - name: Transfer archive and expected digest
         if: ${{ !inputs.simulate }}
         run: |
@@ -95,13 +95,14 @@ jobs:
           }
           trap rollback EXIT
           docker inspect "$old" >/dev/null
-          docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$old" > "$envfile"
+          docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$old" | grep -Ev '^(PATH|PYTHON_[^=]*)=' > "$envfile"
           chmod 600 "$envfile"
           tar -xzf "$archive" -C "$stage"
           docker build --platform linux/arm64 -f "$stage/app/Dockerfile.fastapi" -t "$image" "$stage"
           docker network inspect book-reviews_book-reviews-external >/dev/null
           docker rename "$old" "$prev"
           switched=1
+          docker stop "$prev" >/dev/null
           docker run -d --name "$old" --restart unless-stopped --network book-reviews_book-reviews-external --network-alias backend --network-alias book-reviews-backend -p 8000:8000 --env-file "$envfile" "$image" >/dev/null
           for i in $(seq 1 30); do
             state=$(docker inspect -f '{{.State.Running}}' "$old" 2>/dev/null || true)
@@ -110,7 +111,7 @@ jobs:
           done
           curl -fsS --max-time 10 http://127.0.0.1:8000/health >/dev/null
           reviews=$(curl -fsS --max-time 10 http://127.0.0.1:8000/api/reviews)
-          printf '%s' "$reviews" | python3 -c 'import json,sys; d=json.load(sys.stdin); rows=d if isinstance(d,list) else d.get("reviews",[]); assert rows and "book_author" in rows[0], "reviews missing book_author"'
+          printf '%s' "$reviews" | python3 -c 'import json,sys; d=json.load(sys.stdin); rows=d.get("items",[]) if isinstance(d,dict) else d; assert rows and "book_author" in rows[0], "reviews missing book_author"'
           code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 http://127.0.0.1:8000/api/auth/session)
           test "$code" = 401
           trap - EXIT
