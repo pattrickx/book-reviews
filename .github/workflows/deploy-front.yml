@@ -102,7 +102,7 @@ jobs:
           if [ -f "$stage/nginx.conf" ]; then cat "$stage/nginx.conf" > "$root/nginx.conf"; fi
           docker exec book-reviews-web nginx -t && docker exec book-reviews-web nginx -s reload
           curl --fail --silent --show-error --max-time 20 http://127.0.0.1/ >/dev/null
-          curl --fail --silent --show-error --max-time 20 -H 'Host: bookreviews.com.br' http://127.0.0.1/ >/dev/null
+          curl --fail --silent --show-error --max-time 20 -H 'Host: livrinhos.shrimpdev.com' http://127.0.0.1/ >/dev/null
           trap - EXIT
           rm -rf "$stage" /tmp/front-$RUN_ID.tar.gz /tmp/front-$RUN_ID.sha256
           echo "Deploy verificado; backup: $backup"
