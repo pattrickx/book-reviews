@@ -243,6 +243,59 @@ def test_rollback_back_restores_current_when_rename_fails(tmp_path, fail_rename)
         assert state["book-reviews-backend-failed-1"]["running"] is False
 
 
+def test_deploy_back_simulation_runs_read_only(tmp_path):
+    workflow = ROOT / ".github/workflows/deploy-back.yml"
+    script = next(run for run in run_scripts(workflow) if "SIMULAÇÃO" in run)
+    root = tmp_path / "remote-root"
+    root.mkdir()
+    replaced = script.replace("/opt/book-reviews;", f"{root};")
+    assert replaced != script
+
+    ssh = tmp_path / "ssh"
+    ssh.write_text(textwrap.dedent("""\
+        #!/bin/bash
+        bash -c "${@: -1}"
+    """))
+    hostname = tmp_path / "hostname"
+    hostname.write_text(textwrap.dedent("""\
+        #!/bin/sh
+        echo instance-20260610-1814
+    """))
+    uname = tmp_path / "uname"
+    uname.write_text(textwrap.dedent("""\
+        #!/bin/sh
+        echo aarch64
+    """))
+    docker = tmp_path / "docker"
+    docker.write_text(textwrap.dedent("""\
+        #!/bin/bash
+        printf '%s\\n' "$*" >> "$DOCKER_LOG"
+        if [[ "$1" == inspect && "$2" == -f ]]; then
+            case "$3" in
+                '{{.HostConfig.RestartPolicy.Name}}') echo unless-stopped ;;
+                '{{range $n, $v := .NetworkSettings.Networks}}{{$n}} {{end}}') echo 'book-reviews_book-reviews-external ' ;;
+                *) exit 1 ;;
+            esac
+        elif [[ "$1" == inspect ]]; then
+            exit 0
+        else
+            exit 1
+        fi
+    """))
+    for executable in (ssh, hostname, uname, docker):
+        executable.chmod(0o755)
+    env = os.environ | {
+        "PATH": f"{tmp_path}:{os.environ['PATH']}",
+        "VPS_HOST": "147.15.74.174", "HOME": str(tmp_path),
+        "DOCKER_LOG": str(tmp_path / "docker.log"),
+    }
+    result = subprocess.run(["bash", "-c", replaced], env=env, capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    assert "SIMULAÇÃO" in result.stdout
+    calls = (tmp_path / "docker.log").read_text().splitlines()
+    assert calls and all(call.startswith("inspect") for call in calls)
+
+
 def test_rejects_legacy_array_for_pattern():
     legacy = "X=(\nfor i in 1; do echo x; done\n)\n"
     assert re.search(r"(?m)^\s*[A-Za-z_][A-Za-z0-9_]*=\(\s*$.*?^\s*for\b.*?^\s*\)\s*$", legacy, re.S)
