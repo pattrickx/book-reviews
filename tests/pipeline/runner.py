@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Executor for workflows inside the isolated DIND harness."""
 import contextlib, io, os, pathlib, re, secrets, subprocess, sys, tempfile, time
-ROOT=pathlib.Path('/repo'); SCENARIOS={1:'deploy-front ok',2:'deploy-front frontbad',3:'deploy-front then rollback-front',4:'rollback-front invalid paths',5:'deploy-back ok',6:'deploy-back back80',7:'deploy-back then rollback-back',8:'rollback-back invalid names',9:'deploy-back fail rename rollback',10:'deploy-back fail run',11:'noci deploy front/back',12:'front unreadable-target guard and unrelated legacy file',13:'front rollback after post-write failure',14:'front backup-copy failure has no site writes or reload',15:'front rollback rejects invalid v1 backups before site changes',16:'front historical backup simulation integrity and real refusal',17:'front non-directory parent refuses before READY and mode parity',18:'same SHA/run ID preserves immutable backup',19:'candidate inventory restricts all writes and restore',20:'manual rollback trusted completeness rejects coherent reduction'}
+ROOT=pathlib.Path('/repo'); SCENARIOS={1:'deploy-front ok',2:'deploy-front frontbad',3:'deploy-front then rollback-front',4:'rollback-front invalid paths',5:'deploy-back ok',6:'deploy-back back80',7:'deploy-back then rollback-back',8:'rollback-back invalid names',9:'deploy-back fail rename rollback',10:'deploy-back fail run',11:'noci deploy front/back',12:'front unreadable-target guard and unrelated legacy file',13:'front rollback after post-write failure',14:'front backup-copy failure has no site writes or reload',15:'front rollback rejects invalid v1 backups before site changes',16:'front historical backup simulation integrity and real refusal',17:'front non-directory parent refuses before READY and mode parity',18:'same SHA/run ID preserves immutable backup',19:'candidate inventory restricts all writes and restore',20:'manual rollback trusted completeness rejects coherent reduction',21:'inaccessible ancestor nonprivileged preflight and absent positive'}
 
 def workflow(name):
  import yaml
@@ -50,7 +50,7 @@ def main():
  for n in selected:
   title=SCENARIOS[n]; print(f'\n=== {n}: {title} ==='); out=''; ok=False
   try:
-   if n in (1,2,3,4,11,12,13,14,15,16,17,18,19,20): vps.reset(shas); before=vps.hashes()
+   if n in (1,2,3,4,11,12,13,14,15,16,17,18,19,20,21): vps.reset(shas); before=vps.hashes()
    if n==1:
     rc,out=wf('deploy-front',sha=shas['ok'],simulate='false'); check(rc==0,'deploy front falhou'); check('release-ok' in pathlib.Path('/opt/book-reviews/index.html').read_text(),'release-ok ausente'); backups=list(pathlib.Path('/opt').glob('book-reviews-backup-*')); check(backups,'backup ausente'); check((backups[-1]/'files/nginx.conf').is_file() and 'new\tassets/release-extra.txt' in (backups[-1]/'manifest').read_text(),'nginx.conf ou novo alvo ausente no backup'); check(vps.http(80,'/')==200,'HTTP 80')
    elif n==2:
@@ -230,6 +230,41 @@ def main():
     ops.write_text(''); siteops.write_text(''); rc,o=wf('rollback-front',backup=str(b),simulate='false'); out+=o
     check(rc==0 and vps.hashes()==before and 'nginx -s reload' in ops.read_text() and siteops.read_text()!='','intact positive control failed')
     print('  missing/reduced trusted inventory: refused; writes=0 reloads=0; intact positive restores and reloads')
+   elif n==21:
+    import shutil
+    h=pathlib.Path('/tmp/harness'); h.mkdir(exist_ok=True); h.chmod(0o777)
+    ops=h/'docker-operations'; siteops=h/'site-operations'
+    for p in (ops,siteops): p.write_text(''); p.chmod(0o666)
+    (h/'record-docker-operations').write_text('1'); (h/'record-site-operations').write_text('1')
+    parent=pathlib.Path('/opt/book-reviews/assets'); parent.chmod(0o600)
+    probe=subprocess.run(['sudo','-u','ubuntu','bash','-c','test "$(id -u)" -ne 0 && test -d /opt/book-reviews/assets && ! test -x /opt/book-reviews/assets && ! test -e /opt/book-reviews/assets/app.js'],capture_output=True)
+    check(probe.returncode==0,'nonprivileged inaccessible-parent fixture invalid')
+    rc,out=wf('deploy-front',sha=shas['ok'],simulate='false')
+    check(rc!=0 and 'Pai' in out and not list(pathlib.Path('/opt').glob('book-reviews-backup-*')) and ops.read_text()=='' and siteops.read_text()=='' and vps.hashes()==before,'inaccessible deploy mutated/created backup')
+    print('  ubuntu uid!=0; existing parent lacks traversal; deploy refused; backups/READY=0 writes=0 reloads=0')
+    parent.chmod(0o755)
+    rc,o=wf('deploy-front',sha=shas['ok'],simulate='false'); out+=o; check(rc==0,'genuinely absent target positive deploy failed')
+    b=sorted(pathlib.Path('/opt').glob('book-reviews-backup-*'))[-1]
+    check('new\tassets/release-extra.txt\t-' in (b/'manifest').read_text(),'absent target not classified new')
+    saved={str(p.relative_to(b)):p.read_bytes() for p in b.rglob('*') if p.is_file()}; current=vps.hashes()
+    parent.chmod(0o600)
+    for simulate in ('true','false'):
+     ops.write_text(''); siteops.write_text(''); rc,o=wf('rollback-front',backup=str(b),simulate=simulate); out+=o
+     check(rc!=0 and 'em pai' in o and ops.read_text()=='' and siteops.read_text()=='' and vps.hashes()==current,'manual inaccessible restore mutated/reloaded')
+    text=(ROOT/'.github/workflows/deploy-front.yml').read_text()
+    validator=re.search(r'          validate_v1\(\) \{\n.*?^          \}\n',text,re.M|re.S).group()
+    recovery=re.search(r'          rollback\(\) \{\n.*?^          \}\n',text,re.M|re.S).group()
+    stage=pathlib.Path('/tmp/ancestor-stage'); stage.mkdir(exist_ok=True); stage.chmod(0o777)
+    targets=pathlib.Path(str(stage)+'-targets'); targets.write_text('\n'.join(line.split('\t')[1] for line in (b/'manifest').read_text().splitlines())+'\n')
+    script=f'set -euo pipefail\nroot=/opt/book-reviews\nbackup={b}\nstage={stage}\nrollback_armed=1\n'+validator+recovery+'trap rollback EXIT\nexit 1\n'
+    ops.write_text(''); siteops.write_text('')
+    p=subprocess.run(['sudo','-u','ubuntu','env','PATH=/harness/shims:'+os.environ['PATH'],'bash','-c',script],capture_output=True,text=True); out+=p.stdout+p.stderr
+    check(p.returncode!=0 and 'restore automático recusado' in p.stderr and siteops.read_text()=='' and ops.read_text()=='' and vps.hashes()==current,'automatic restore preflight mutated/reloaded')
+    check(saved=={str(p.relative_to(b)):p.read_bytes() for p in b.rglob('*') if p.is_file()},'backup changed during refusals')
+    parent.chmod(0o755); ops.write_text(''); siteops.write_text('')
+    rc,o=wf('rollback-front',backup=str(b),simulate='false'); out+=o
+    check(rc==0 and vps.hashes()==before and siteops.read_text()!='' and 'nginx -s reload' in ops.read_text(),'positive restore instrumentation failed')
+    print('  manual simulate/restore and automatic restore refused: writes=0 reloads=0 backup byte-identical; absent-target positive deploy/restore succeeds')
    ok=True; msg='PASS'
   except Exception as e: msg=f'FAIL: {e}'
   report=io.StringIO()

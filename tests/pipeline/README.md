@@ -1,6 +1,6 @@
 # Harness isolado de deploy/rollback
 
-Execute na raiz do repositório com `timeout 900 bash tests/pipeline/run.sh`; argumentos opcionais selecionam cenários numerados de 1 a 20. Sem argumentos, executa os 8 obrigatórios e 12 extras. O teste usa Docker-in-Docker descartável; não conecta a uma VPS real nem altera os contêineres do host. Os arquivos do repositório entram somente leitura e os workflows são lidos sem modificação.
+Execute na raiz do repositório com `timeout 900 bash tests/pipeline/run.sh`; argumentos opcionais selecionam cenários numerados de 1 a 21. Sem argumentos, executa os 8 obrigatórios e 13 extras. O cenário 21 comprova usuário efetivo ubuntu não privilegiado, ancestral existente sem travessia e alvo oculto: deploy recusa sem criar backup/READY; restore manual (simulação e escrita) e o trap de restore automático extraído do workflow recusam com zero mutação/reload e backup byte-idêntico. Controle de alvo realmente ausente publica `new` e restaura com instrumentação positiva. O teste usa Docker-in-Docker descartável; não conecta a uma VPS real nem altera os contêineres do host. Os arquivos do repositório entram somente leitura e os workflows são lidos sem modificação.
 
 ## Cenários
 
