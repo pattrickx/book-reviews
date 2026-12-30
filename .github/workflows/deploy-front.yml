@@ -82,30 +82,49 @@ jobs:
           stage=$(mktemp -d /tmp/front-stage.XXXXXX)
           backup=/opt/book-reviews-backup-$TARGET_SHA-$RUN_ID
           rollback_armed=0
+          validate_v1() {
+            [[ -d "$source" && ! -L "$source" && -d "$source/files" && ! -L "$source/files" && -f "$source/manifest" && ! -L "$source/manifest" && -f "${ready_path:-$source/READY}" && ! -L "${ready_path:-$source/READY}" ]] || { echo 'Backup inválido: READY/manifest/files ausentes ou tipo inválido' >&2; return 1; }
+            export LC_ALL=C
+            [[ -d /opt && ! -L /opt && -d "$root" && ! -L "$root" ]] || { echo "Base inválida" >&2; return 1; }
+            local version total digest expected count=0 prev='' state rel file hash line
+            version=$(sed -n 's/^version=//p' "${ready_path:-$source/READY}"); total=$(sed -n 's/^total=//p' "${ready_path:-$source/READY}"); digest=$(sed -n 's/^manifest_sha256=//p' "${ready_path:-$source/READY}")
+            [[ "$version" == 1 && "$total" =~ ^[1-9][0-9]*$ && "$digest" =~ ^[0-9a-f]{64}$ && "$(wc -l < "${ready_path:-$source/READY}" | tr -d ' ')" == 3 ]] || { echo 'READY v1 inválido' >&2; return 1; }
+            expected=$(sha256sum "$source/manifest" | awk '{print $1}'); [[ "$digest" == "$expected" ]] || { echo 'Integridade do manifesto inválida' >&2; return 1; }
+            [[ -s "$source/manifest" ]] || { echo 'Manifesto vazio' >&2; return 1; }
+            while IFS=$'\t' read -r state rel hash extra || [[ -n "${state:-}${rel:-}${hash:-}${extra:-}" ]]; do
+              [[ -n "$state" && -n "$rel" && -n "$hash" && -z "${extra:-}" ]] || { echo 'Manifesto truncado/inválido' >&2; return 1; }
+              case "$rel" in *.html|admin/*|assets/*|nginx.conf) ;; *) echo "Caminho não autorizado: $rel" >&2; return 1;; esac
+              [[ "$rel" != /* && "/$rel/" != *"/../"* && "/$rel/" != *"/./"* && "$rel" != *//* && "$rel" != */ && "$rel" != *$'\n'* && "$rel" != *$'\r'* && "$rel" != *$'\t'* ]] || { echo "Caminho inválido: $rel" >&2; return 1; }
+              [[ -z "$prev" || "$rel" > "$prev" ]] || { echo 'Manifesto duplicado ou fora de ordem' >&2; return 1; }; prev=$rel
+              file="$root/$rel"; local parent="$root"
+              IFS=/ read -ra parts <<< "$rel"; local i
+              for ((i=0;i<${#parts[@]}-1;i++)); do parent="$parent/${parts[$i]}"; [[ ! -L "$parent" && ( ! -e "$parent" || -d "$parent" ) ]] || { echo "Symlink/não diretório em pai: $rel" >&2; return 1; }; done
+              [[ ! -L "$file" ]] || { echo "Symlink no alvo: $rel" >&2; return 1; }
+              local bparent="$source/files"; for ((i=0;i<${#parts[@]}-1;i++)); do bparent="$bparent/${parts[$i]}"; [[ ! -L "$bparent" && ( ! -e "$bparent" || -d "$bparent" ) ]] || { echo "Symlink/não diretório no backup: $rel" >&2; return 1; }; done
+              if [[ "$state" == existing ]]; then
+                [[ -f "$source/files/$rel" && -r "$source/files/$rel" && ! -L "$source/files/$rel" && "$hash" =~ ^[0-9a-f]{64}$ ]] || { echo "Cópia inválida: $rel" >&2; return 1; }
+                local bparent="$source/files"; for ((i=0;i<${#parts[@]}-1;i++)); do bparent="$bparent/${parts[$i]}"; [[ -d "$bparent" && ! -L "$bparent" ]] || { echo "Symlink/não diretório no backup: $rel" >&2; return 1; }; done
+                [[ "$(sha256sum "$source/files/$rel" | awk '{print $1}')" == "$hash" && ( ! -e "$file" || -f "$file" ) ]] || { echo "Hash/estado da cópia inválido: $rel" >&2; return 1; }
+              elif [[ "$state" == new ]]; then
+                [[ "$hash" == '-' ]] || { echo "Hash inválido para new: $rel" >&2; return 1; }
+                [[ ! -e "$source/files/$rel" && ( ! -e "$file" || -f "$file" ) ]] || { echo "Estado new divergente: $rel" >&2; return 1; }
+              else echo "Estado inválido: $state" >&2; return 1; fi
+              count=$((count+1))
+            done < "$source/manifest"
+            [[ "$count" -eq "$total" ]] || { echo 'Total do manifesto divergente' >&2; return 1; }
+            expected=$(awk -F '\t' '$1=="existing" {print $2}' "$source/manifest" | LC_ALL=C sort)
+            actual=$(cd "$source/files" && find . -type f -printf '%P\n' | LC_ALL=C sort)
+            [[ -z "$(find "$source/files" ! -type f ! -type d -print -quit)" && "$expected" == "$actual" ]] || { echo 'Conjunto/tipos de cópias divergente' >&2; return 1; }
+            if [[ -n "${artifact_targets:-}" ]]; then
+              [[ "$(cut -f2 "$source/manifest")" == "$(cat "$artifact_targets")" ]] || { echo "Manifesto não corresponde ao artefato" >&2; return 1; }
+            fi
+          }
           rollback() {
             rc=$?
             if [ "$rc" -ne 0 ] && [ "$rollback_armed" -eq 1 ]; then
               echo 'Falha; validando backup antes do restore automático'
-              [[ -d "$backup" && ! -L "$backup" && -d "$backup/files" && ! -L "$backup/files" && -f "$backup/manifest" && ! -L "$backup/manifest" && -f "$backup/READY" && ! -L "$backup/READY" ]] || { echo 'Backup inválido; restore automático recusado' >&2; rm -rf "$stage"; exit "$rc"; }
-              version=$(sed -n 's/^version=//p' "$backup/READY"); total=$(sed -n 's/^total=//p' "$backup/READY"); digest=$(sed -n 's/^manifest_sha256=//p' "$backup/READY")
-              [[ "$version" == 1 && "$total" =~ ^[1-9][0-9]*$ && "$digest" =~ ^[0-9a-f]{64}$ && "$(wc -l < "$backup/READY" | tr -d ' ')" == 3 && -s "$backup/manifest" && "$(sha256sum "$backup/manifest" | awk '{print $1}')" == "$digest" ]] || { echo 'Backup inválido; restore automático recusado' >&2; rm -rf "$stage"; exit "$rc"; }
-              count=0; prev=''
-              while IFS=$'\t' read -r state rel hash extra || [[ -n "${state:-}${rel:-}${hash:-}${extra:-}" ]]; do
-                [[ -n "$state" && -n "$rel" && -n "$hash" && -z "${extra:-}" ]] || { echo 'Manifesto truncado; restore recusado' >&2; rm -rf "$stage"; exit "$rc"; }
-                [[ "$rel" != /* && "$rel" != *..* && "$rel" != *//* ]] || { echo "Caminho inválido: $rel" >&2; rm -rf "$stage"; exit "$rc"; }
-                [[ -z "$prev" || "$rel" > "$prev" ]] || { echo 'Manifesto duplicado/fora de ordem' >&2; rm -rf "$stage"; exit "$rc"; }; prev=$rel
-                case "$rel" in *.html|admin/*|assets/*|nginx.conf) ;; *) echo "Caminho inválido: $rel" >&2; rm -rf "$stage"; exit "$rc";; esac
-                parent="$root"; backup_parent="$backup/files"; IFS=/ read -ra parts <<< "$rel"; for ((i=0;i<${#parts[@]}-1;i++)); do parent="$parent/${parts[$i]}"; backup_parent="$backup_parent/${parts[$i]}"; [[ ! -L "$parent" && ( ! -e "$parent" || -d "$parent" ) ]] || { echo "Symlink/não diretório em pai: $rel" >&2; rm -rf "$stage"; exit "$rc"; }; done
-                [[ ! -L "$root/$rel" ]] || { echo "Symlink no alvo: $rel" >&2; rm -rf "$stage"; exit "$rc"; }
-                if [[ "$state" == existing ]]; then [[ "$hash" =~ ^[0-9a-f]{64}$ && -f "$backup/files/$rel" && ! -L "$backup/files/$rel" && ( ! -e "$root/$rel" || -f "$root/$rel" ) && "$(sha256sum "$backup/files/$rel" | awk '{print $1}')" == "$hash" ]] || { echo "Cópia/estado inválido: $rel" >&2; rm -rf "$stage"; exit "$rc"; }; elif [[ "$state" == new ]]; then [[ "$hash" == '-' && ! -e "$backup/files/$rel" && ( ! -e "$root/$rel" || -f "$root/$rel" ) ]] || { echo 'Estado new inválido' >&2; rm -rf "$stage"; exit "$rc"; }; else echo 'Estado inválido' >&2; rm -rf "$stage"; exit "$rc"; fi
-                count=$((count+1))
-              done < "$backup/manifest"
-              [[ "$count" -eq "$total" ]] || { echo 'Total divergente; restore recusado' >&2; rm -rf "$stage"; exit "$rc"; }
-              expected_files=$(awk -F '\t' '$1=="existing" {print $2}' "$backup/manifest" | LC_ALL=C sort)
-              actual_files=$(cd "$backup/files" && find . -type f -printf '%P\n' | LC_ALL=C sort)
-              [[ -z "$(find "$backup/files" -type l -print -quit)" && "$expected_files" == "$actual_files" ]] || { echo 'Conjunto/tipos de cópias divergente; restore recusado' >&2; rm -rf "$stage"; exit "$rc"; }
-              cut -f2 "$backup/manifest" > "$stage-manifest-targets"
-              diff -u "$stage-targets" "$stage-manifest-targets" >/dev/null || { echo 'Manifesto não corresponde ao artefato; restore recusado' >&2; rm -rf "$stage"; exit "$rc"; }
+              source="$backup"; artifact_targets="$stage-targets"
+              validate_v1 || { echo "Backup inválido; restore automático recusado" >&2; rm -rf "$stage"; exit "$rc"; }
               while IFS=$'\t' read -r state rel hash; do
                 if [ "$state" = new ]; then rm -f -- "$root/$rel"
                 elif [ "$rel" = nginx.conf ]; then cat "$backup/files/$rel" > "$root/$rel"
@@ -124,9 +143,9 @@ jobs:
           while IFS= read -r rel; do
             rel=${rel#./}
             case "$rel" in *.html|admin/*|assets/*|nginx.conf) ;; *) echo "Alvo não permitido: $rel" >&2; exit 1;; esac
-            [[ "$rel" != /* && "$rel" != *..* && "$rel" != *//* ]] || { echo "Caminho inválido: $rel" >&2; exit 1; }
+            [[ "$rel" != /* && "/$rel/" != *"/../"* && "/$rel/" != *"/./"* && "$rel" != *//* && "$rel" != */ ]] || { echo "Caminho inválido: $rel" >&2; exit 1; }
             target="$root/$rel"; parent="$root"; IFS=/ read -ra parts <<< "$rel"
-            for ((i=0;i<${#parts[@]}-1;i++)); do parent="$parent/${parts[$i]}"; [[ ! -L "$parent" ]] || { echo "Pai symlink inválido: $rel" >&2; exit 1; }; done
+            for ((i=0;i<${#parts[@]}-1;i++)); do parent="$parent/${parts[$i]}"; [[ ! -L "$parent" && ( ! -e "$parent" || -d "$parent" ) ]] || { echo "Pai symlink inválido: $rel" >&2; exit 1; }; done
             if [ -L "$target" ] || { [ -e "$target" ] && { [ ! -f "$target" ] || [ ! -r "$target" ]; }; }; then
               echo "Alvo preexistente ilegível ou inválido: $rel" >&2; exit 1
             fi
@@ -155,7 +174,13 @@ jobs:
           [[ -z "$(find "$backup/files" -type l -print -quit)" && "$expected_files" == "$actual_files" ]] || { echo 'Conjunto/tipos de cópias divergente; READY não publicado' >&2; exit 1; }
           digest=$(sha256sum "$backup/manifest" | awk '{print $1}')
           printf 'version=1\ntotal=%s\nmanifest_sha256=%s\n' "$total" "$digest" > "$backup/READY.tmp"
-          mv "$backup/READY.tmp" "$backup/READY"
+          source="$backup"; artifact_targets="$stage-targets"
+          # Validate the complete candidate before publishing eligibility.
+          mv "$backup/READY.tmp" "$backup/READY.candidate"
+          ready_path="$backup/READY.candidate"
+          validate_v1 || exit 1
+          mv "$backup/READY.candidate" "$backup/READY"
+          unset ready_path
           rollback_armed=1
           while IFS= read -r rel; do
             rel=${rel#./}
