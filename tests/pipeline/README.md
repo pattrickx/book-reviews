@@ -1,6 +1,6 @@
 # Harness isolado de deploy/rollback
 
-Execute na raiz do repositório com `timeout 900 bash tests/pipeline/run.sh`; argumentos opcionais selecionam cenários numerados de 1 a 11. Sem argumentos, executa os 8 obrigatórios e 3 extras. O teste usa Docker-in-Docker descartável; não conecta a uma VPS real nem altera os contêineres do host. Os arquivos do repositório entram somente leitura e os workflows são lidos sem modificação.
+Execute na raiz do repositório com `timeout 900 bash tests/pipeline/run.sh`; argumentos opcionais selecionam cenários numerados de 1 a 13. Sem argumentos, executa os 8 obrigatórios e 5 extras. O teste usa Docker-in-Docker descartável; não conecta a uma VPS real nem altera os contêineres do host. Os arquivos do repositório entram somente leitura e os workflows são lidos sem modificação.
 
 ## Cenários
 
@@ -15,6 +15,8 @@ Execute na raiz do repositório com `timeout 900 bash tests/pipeline/run.sh`; ar
 9. Injeção de falha ao renomear no rollback automático.
 10. Injeção de falha ao criar o novo backend.
 11. Commits sem CI bem-sucedido bloqueados para front e backend.
+12. Arquivo legado ilegível fora dos alvos preservado; alvo real ilegível recusado antes de alterações.
+13. Falha injetada após escrita; restauração automática integral do front e health HTTP.
 
 ## Shims
 

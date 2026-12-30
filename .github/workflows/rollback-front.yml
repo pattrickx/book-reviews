@@ -43,9 +43,11 @@ jobs:
           test "$(hostname)" = instance-20260610-1814
           test -d /opt/book-reviews && test -f /opt/book-reviews/.env
           source="$BACKUP_PATH"
-          if [ -d "$BACKUP_PATH/files" ]; then source="$BACKUP_PATH/files"; fi
-          test -d "$source" && test -f "$source/nginx.conf"
-          echo "SIMULAÇÃO: backup existe e host/docroot válidos; nenhuma gravação. Restauraria os arquivos de $source e validaria nginx."
+          test -d "$source/files" && test -f "$source/manifest" || { echo 'Backup inválido: manifest/files ausentes' >&2; exit 1; }
+          while IFS="$(printf '\t')" read -r state rel; do
+            case "$state:$rel" in existing:*.html|existing:admin/*|existing:assets/*|existing:nginx.conf) test -f "$source/files/$rel" && test -r "$source/files/$rel" || { echo "Backup parcial/inválido: $rel" >&2; exit 1; };; new:*.html|new:admin/*|new:assets/*|new:nginx.conf) ;; *) echo "Manifest inválido: $state $rel" >&2; exit 1;; esac
+          done < "$source/manifest"
+          echo "SIMULAÇÃO: backup completo e host/docroot válidos; nenhuma gravação. Restauraria alvos existentes e removeria alvos novos de $source."
           REMOTE
       - name: Restore and verify
         if: ${{ !inputs.simulate }}
@@ -56,13 +58,16 @@ jobs:
           test "$(hostname)" = instance-20260610-1814
           root=/opt/book-reviews
           source="$BACKUP_PATH"
-          if [ -d "$BACKUP_PATH/files" ]; then source="$BACKUP_PATH/files"; fi
-          test -d "$root" && test -f "$root/.env" && test -d "$source"
-          while IFS= read -r -d '' file; do
-            rel=${file#"$source"/}
-            case "$rel" in .env|../*|/*) echo 'Arquivo de backup não permitido' >&2; exit 1;; esac
-            if [ "$rel" = nginx.conf ]; then cat "$file" > "$root/nginx.conf"; else install -D -m "$(stat -c %a "$file")" "$file" "$root/$rel"; fi
-          done < <(find "$source" -type f -print0)
+          test -d "$root" && test -f "$root/.env" && test -d "$source/files" && test -f "$source/manifest" || { echo 'Backup inválido: manifest/files ausentes' >&2; exit 1; }
+          # Validate every entry before touching the document root.
+          while IFS="$(printf '\t')" read -r state rel; do
+            case "$state:$rel" in existing:*.html|existing:admin/*|existing:assets/*|existing:nginx.conf) test -f "$source/files/$rel" && test -r "$source/files/$rel" || { echo "Backup parcial/inválido: $rel" >&2; exit 1; };; new:*.html|new:admin/*|new:assets/*|new:nginx.conf) ;; *) echo "Manifest inválido: $state $rel" >&2; exit 1;; esac
+          done < "$source/manifest"
+          while IFS="$(printf '\t')" read -r state rel; do
+            if [ "$state" = new ]; then rm -f -- "$root/$rel"
+            elif [ "$rel" = nginx.conf ]; then cat "$source/files/$rel" > "$root/$rel"
+            else install -D -m "$(stat -c %a "$source/files/$rel")" "$source/files/$rel" "$root/$rel"; fi
+          done < "$source/manifest"
           docker exec book-reviews-web nginx -t
           docker exec book-reviews-web nginx -s reload
           curl --fail --silent --show-error --max-time 20 http://127.0.0.1/ >/dev/null

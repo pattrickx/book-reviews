@@ -71,6 +71,7 @@ def build_repo():
     base = _commit(work, 'fixture base', '2020-01-01T00:00:00+00:00')
     _git(work, 'push', '-u', 'origin', 'main')
     (work / 'index.html').write_text((work / 'index.html').read_text().replace('</head>', '<!-- release-ok -->\n</head>'))
+    (work / 'assets/release-extra.txt').write_text('new release target\n')
     _write_stub(work, 'ok')
     ok = _commit(work, 'fixture release ok', '2020-01-02T00:00:00+00:00')
     _git(work, 'push', 'origin', 'main')

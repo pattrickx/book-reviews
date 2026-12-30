@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Executor for workflows inside the isolated DIND harness."""
 import contextlib, io, os, pathlib, re, secrets, subprocess, sys, tempfile, time
-ROOT=pathlib.Path('/repo'); SCENARIOS={1:'deploy-front ok',2:'deploy-front frontbad',3:'deploy-front then rollback-front',4:'rollback-front invalid paths',5:'deploy-back ok',6:'deploy-back back80',7:'deploy-back then rollback-back',8:'rollback-back invalid names',9:'deploy-back fail rename rollback',10:'deploy-back fail run',11:'noci deploy front/back'}
+ROOT=pathlib.Path('/repo'); SCENARIOS={1:'deploy-front ok',2:'deploy-front frontbad',3:'deploy-front then rollback-front',4:'rollback-front invalid paths',5:'deploy-back ok',6:'deploy-back back80',7:'deploy-back then rollback-back',8:'rollback-back invalid names',9:'deploy-back fail rename rollback',10:'deploy-back fail run',11:'noci deploy front/back',12:'front unreadable-target guard and unrelated legacy file',13:'front rollback after post-write failure'}
 
 def workflow(name):
  import yaml
@@ -46,13 +46,13 @@ def main():
  for n in selected:
   title=SCENARIOS[n]; print(f'\n=== {n}: {title} ==='); out=''; ok=False
   try:
-   if n in (1,2,3,4,11): vps.reset(shas); before=vps.hashes()
+   if n in (1,2,3,4,11,12,13): vps.reset(shas); before=vps.hashes()
    if n==1:
-    rc,out=wf('deploy-front',sha=shas['ok'],simulate='false'); check(rc==0,'deploy front falhou'); check('release-ok' in pathlib.Path('/opt/book-reviews/index.html').read_text(),'release-ok ausente'); check(list(pathlib.Path('/opt').glob('book-reviews-backup-*')),'backup ausente'); check(vps.http(80,'/')==200,'HTTP 80')
+    rc,out=wf('deploy-front',sha=shas['ok'],simulate='false'); check(rc==0,'deploy front falhou'); check('release-ok' in pathlib.Path('/opt/book-reviews/index.html').read_text(),'release-ok ausente'); backups=list(pathlib.Path('/opt').glob('book-reviews-backup-*')); check(backups,'backup ausente'); check((backups[-1]/'files/nginx.conf').is_file() and 'new\tassets/release-extra.txt' in (backups[-1]/'manifest').read_text(),'nginx.conf ou novo alvo ausente no backup'); check(vps.http(80,'/')==200,'HTTP 80')
    elif n==2:
     rc,out=wf('deploy-front',sha=shas['frontbad'],simulate='false'); check(rc!=0 and vps.hashes()==before and vps.http(80,'/')==200,'frontbad não isolado/restaurado')
    elif n==3:
-    rc,out=wf('deploy-front',sha=shas['ok'],simulate='false'); check(rc==0,'deploy front falhou'); b=sorted(pathlib.Path('/opt').glob('book-reviews-backup-*'))[-1]; r,o=wf('rollback-front',backup=str(b),simulate='false'); out+=o; check(r==0 and vps.hashes()==before,'rollback front não restaurou')
+    rc,out=wf('deploy-front',sha=shas['ok'],simulate='false'); check(rc==0,'deploy front falhou'); b=sorted(pathlib.Path('/opt').glob('book-reviews-backup-*'))[-1]; check(pathlib.Path('/opt/book-reviews/assets/release-extra.txt').is_file(),'novo alvo ausente'); r,o=wf('rollback-front',backup=str(b),simulate='false'); out+=o; check(r==0 and vps.hashes()==before and not pathlib.Path('/opt/book-reviews/assets/release-extra.txt').exists(),'rollback front não restaurou/removou novo alvo')
    elif n==4:
     for b in ('/etc/x','/opt/book-reviews-backup-inexistente'):
      rc,o=wf('rollback-front',backup=b,simulate='false'); out+=o; check(rc!=0 and vps.hashes()==before,'caminho inválido aceito')
@@ -76,6 +76,15 @@ def main():
      rc,o=wf('rollback-back',container=val,simulate='false'); out+=o; cur=vps.container('book-reviews-backend'); check(rc!=0 and cur['id']==old['id'] and cur['started']==old['started'],'rollback inválido alterou estado')
    elif n==11:
     old=vps.container('book-reviews-backend'); rc,out=wf('deploy-front',sha=shas['noci'],simulate='false'); check(rc!=0 and 'CI sem sucesso' in out and vps.hashes()==before,'CI front não bloqueou'); rc,o=wf('deploy-back',sha=shas['noci'],simulate='false'); out+=o; cur=vps.container('book-reviews-backend'); check(rc!=0 and 'CI sem sucesso' in o and cur['id']==old['id'] and cur['started']==old['started'],'CI back não bloqueou')
+   elif n==12:
+    legacy=pathlib.Path('/opt/book-reviews/legacy-opaque.bin'); legacy.write_bytes(b'leave intact'); legacy.chmod(0)
+    rc,out=wf('deploy-front',sha=shas['ok'],simulate='false'); check(rc==0,'arquivo legado ilegível bloqueou deploy'); check(legacy.read_bytes()==b'leave intact' and legacy.stat().st_mode & 0o777==0,'arquivo legado foi alterado'); legacy.chmod(0o644)
+    target=pathlib.Path('/opt/book-reviews/assets/app.js'); target.chmod(0); before_target=vps.hashes()
+    rc,o=wf('deploy-front',sha=shas['ok'],simulate='false'); out+=o; check(rc!=0 and 'Alvo preexistente ilegível' in o and vps.hashes()==before_target,'alvo ilegível não foi recusado antes de alterações'); target.chmod(0o644)
+    invalid=pathlib.Path('/opt/book-reviews-backup-invalid'); invalid.mkdir(); (invalid/'files').mkdir(); (invalid/'manifest').write_text('existing\tnginx.conf\n')
+    before_rollback=vps.hashes(); rc,o=wf('rollback-front',backup=str(invalid),simulate='false'); out+=o; check(rc!=0 and 'Backup parcial/inválido: nginx.conf' in o and vps.hashes()==before_rollback,'backup parcial aceito ou alterou docroot')
+   elif n==13:
+    vps.fail_once('exec book-reviews-web nginx -s reload'); rc,out=wf('deploy-front',sha=shas['ok'],simulate='false'); check(rc!=0 and 'restaurando backup automático' in out and vps.hashes()==before and vps.http(80,'/')==200,'falha real pós-escrita não restaurou integralmente')
    ok=True; msg='PASS'
   except Exception as e: msg=f'FAIL: {e}'
   report=io.StringIO()
@@ -84,6 +93,6 @@ def main():
   if not ok and out: print(out)
   passed.append((n,ok))
  req=[x for x in passed if x[0]<=8]; extra=[x for x in passed if x[0]>8]
- print(f"Obrigatórios: {sum(v for _,v in req)}/8; extras: {sum(v for _,v in extra)}/3")
+ print(f"Obrigatórios: {sum(v for _,v in req)}/8; extras: {sum(v for _,v in extra)}/{len(extra)}")
  raise SystemExit(0 if all(v for _,v in passed) else 1)
 if __name__=='__main__': main()
