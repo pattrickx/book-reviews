@@ -1,0 +1,6 @@
+#!/bin/bash
+if [[ ${1-} == -m ]]; then
+  printf 'aarch64\n'
+else
+  exec /bin/uname "$@"
+fi

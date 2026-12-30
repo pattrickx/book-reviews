@@ -1,0 +1,23 @@
+#!/bin/bash
+set -u
+strict=0
+dest=
+args=()
+while (($#)); do
+  case "$1" in
+    -i|-o)
+      (($# >= 2)) || { echo 'scp: argumento ausente' >&2; exit 255; }
+      [[ "$1" == -o && "$2" == *StrictHostKeyChecking=yes* ]] && strict=1
+      shift 2
+      ;;
+    -* ) echo 'scp: opção inválida' >&2; exit 255 ;;
+    *) args+=("$1"); shift ;;
+  esac
+done
+[[ $strict == 1 && ${#args[@]} -eq 2 && ${args[0]} != ubuntu@147.15.74.174:* ]] || { echo 'scp: argumentos inválidos' >&2; exit 255; }
+prefix='ubuntu@147.15.74.174:'
+[[ ${args[1]} == "$prefix"* ]] || { echo 'scp: destino inválido' >&2; exit 255; }
+target=${args[1]#"$prefix"}
+[[ -n "$target" ]] || { echo 'scp: caminho destino ausente' >&2; exit 255; }
+cp -- "${args[0]}" "$target" || exit $?
+chown ubuntu "$target"

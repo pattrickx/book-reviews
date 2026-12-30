@@ -1,0 +1,27 @@
+#!/bin/bash
+set -u
+args=("$@")
+if [[ -f /tmp/harness/fail-once ]]; then
+  IFS= read -r needle < /tmp/harness/fail-once || true
+  case "$*" in
+    "$needle"*)
+      rm -f /tmp/harness/fail-once
+      printf 'falha simulada\n' >&2
+      exit 1
+      ;;
+  esac
+fi
+if [[ ${args[0]-} == build ]]; then
+  filtered=()
+  i=0
+  while ((i < ${#args[@]})); do
+    if [[ ${args[i]} == --platform && ${args[i+1]-} == linux/arm64 ]]; then
+      ((i+=2))
+    else
+      filtered+=("${args[i]}")
+      ((i+=1))
+    fi
+  done
+  exec /usr/local/bin/docker "${filtered[@]}"
+fi
+exec /usr/local/bin/docker "$@"

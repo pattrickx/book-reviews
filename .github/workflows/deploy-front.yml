@@ -93,16 +93,17 @@ jobs:
           }
           trap rollback EXIT
           tar -xzf "$archive" -C "$stage"
-          mkdir -p "$backup"
+          sudo -n install -d -o "$(id -un)" -g "$(id -gn)" -m 0755 "$backup"
           while IFS= read -r -d '' file; do rel=${file#"$root"/}; mkdir -p "$backup/$(dirname "$rel")"; cp -a "$file" "$backup/$rel"; done < <(find "$root" -type f \( -name '*.html' -o -path '*/admin/*' -o -path '*/assets/*' -o -name nginx.conf \) -print0)
           find "$stage/assets" -type f -print0 2>/dev/null | while IFS= read -r -d '' f; do rel=${f#"$stage"/}; install -D -m 0644 "$f" "$root/$rel"; done
           find "$stage/admin" -type f ! -name '*.html' -print0 2>/dev/null | while IFS= read -r -d '' f; do rel=${f#"$stage"/}; install -D -m 0644 "$f" "$root/$rel"; done
           find "$stage" -maxdepth 1 -type f -name '*.html' -print0 | while IFS= read -r -d '' f; do install -D -m 0644 "$f" "$root/$(basename "$f")"; done
           find "$stage/admin" -type f -name '*.html' -print0 2>/dev/null | while IFS= read -r -d '' f; do rel=${f#"$stage"/}; install -D -m 0644 "$f" "$root/$rel"; done
           if [ -f "$stage/nginx.conf" ]; then cat "$stage/nginx.conf" > "$root/nginx.conf"; fi
-          docker exec book-reviews-web nginx -t && docker exec book-reviews-web nginx -s reload
+          docker exec book-reviews-web nginx -t
+          docker exec book-reviews-web nginx -s reload
           curl --fail --silent --show-error --max-time 20 http://127.0.0.1/ >/dev/null
-          curl --fail --silent --show-error --max-time 20 -H 'Host: bookreviews.com.br' http://127.0.0.1/ >/dev/null
+          curl --fail --silent --show-error --max-time 20 -H 'Host: livrinhos.shrimpdev.com' http://127.0.0.1/ >/dev/null
           trap - EXIT
           rm -rf "$stage" /tmp/front-$RUN_ID.tar.gz /tmp/front-$RUN_ID.sha256
           echo "Deploy verificado; backup: $backup"
