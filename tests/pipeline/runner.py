@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Executor for workflows inside the isolated DIND harness."""
 import contextlib, io, os, pathlib, re, secrets, subprocess, sys, tempfile, time
-ROOT=pathlib.Path('/repo'); SCENARIOS={1:'deploy-front ok',2:'deploy-front frontbad',3:'deploy-front then rollback-front',4:'rollback-front invalid paths',5:'deploy-back ok',6:'deploy-back back80',7:'deploy-back then rollback-back',8:'rollback-back invalid names',9:'deploy-back fail rename rollback',10:'deploy-back fail run',11:'noci deploy front/back',12:'front unreadable-target guard and unrelated legacy file',13:'front rollback after post-write failure',14:'front backup-copy failure has no site writes or reload',15:'front rollback rejects invalid v1 backups before site changes'}
+ROOT=pathlib.Path('/repo'); SCENARIOS={1:'deploy-front ok',2:'deploy-front frontbad',3:'deploy-front then rollback-front',4:'rollback-front invalid paths',5:'deploy-back ok',6:'deploy-back back80',7:'deploy-back then rollback-back',8:'rollback-back invalid names',9:'deploy-back fail rename rollback',10:'deploy-back fail run',11:'noci deploy front/back',12:'front unreadable-target guard and unrelated legacy file',13:'front rollback after post-write failure',14:'front backup-copy failure has no site writes or reload',15:'front rollback rejects invalid v1 backups before site changes',16:'front historical backup simulation integrity and real refusal'}
 
 def workflow(name):
  import yaml
@@ -116,6 +116,7 @@ def main():
     import hashlib
     harness_dir=pathlib.Path('/tmp/harness'); harness_dir.mkdir(parents=True,exist_ok=True); harness_dir.chmod(0o777)
     ops=pathlib.Path('/tmp/harness/docker-operations'); ops.write_text(''); ops.chmod(0o666); (pathlib.Path('/tmp/harness/record-docker-operations')).write_text('1')
+    siteops=pathlib.Path('/tmp/harness/site-operations'); siteops.write_text(''); siteops.chmod(0o666); (pathlib.Path('/tmp/harness/record-site-operations')).write_text('1')
     for variant in ('missing-ready','empty-manifest','truncated-manifest','corrupt-copy'):
      rc,o=wf('deploy-front',sha=shas['ok'],simulate='false'); out+=o; check(rc==0,'falha preparando backup v1')
      backup=sorted(pathlib.Path('/opt').glob('book-reviews-backup-*'))[-1]
@@ -125,9 +126,24 @@ def main():
       (backup/'manifest').write_text('existing\tnginx.conf\n'); digest=hashlib.sha256((backup/'manifest').read_bytes()).hexdigest(); (backup/'READY').write_text(f'version=1\ntotal=1\nmanifest_sha256={digest}\n')
      else:
       entry=next(line.split('\t') for line in (backup/'manifest').read_text().splitlines() if line.startswith('existing\t')); target=backup/'files'/entry[1]; target.write_bytes(target.read_bytes()+b'corrupt')
-     before_invalid=vps.hashes(); ops.write_text('')
-     r,o=wf('rollback-front',backup=str(backup),simulate='false'); out+=o
-     check(r!=0 and vps.hashes()==before_invalid and not any('nginx -s reload' in x for x in ops.read_text().splitlines()),f'{variant}: aceito ou alterou docroot/reload')
+     before_invalid=vps.hashes()
+     for simulate in ('true','false'):
+      ops.write_text(''); siteops.write_text('')
+      r,o=wf('rollback-front',backup=str(backup),simulate=simulate); out+=o
+      reason=('READY' if variant=='missing-ready' else 'manifest' if variant in ('empty-manifest','truncated-manifest') else 'cópia')
+      check(r!=0 and reason.lower() in o.lower() and vps.hashes()==before_invalid and ops.read_text()=='' and siteops.read_text()=='',f'{variant}/{simulate}: aceito, sem motivo claro ou alterou docroot/reload')
+   elif n==16:
+    import hashlib
+    backup=pathlib.Path('/opt/book-reviews-release-backup-625213d0-20261230T130316Z')
+    shutil=__import__('shutil'); shutil.rmtree(backup,ignore_errors=True); (backup/'files').mkdir(parents=True)
+    files={'index.html':b'legacy index','nginx.conf':b'legacy nginx','robots.txt':b'User-agent: *\n'}
+    for rel,data in files.items():
+     dest=backup/'files'/rel; dest.parent.mkdir(parents=True,exist_ok=True); dest.write_bytes(data)
+    sums=''.join(f'{hashlib.sha256(data).hexdigest()}  {rel}\n' for rel,data in sorted(files.items()))
+    (backup/'SHA256SUMS').write_text(sums); (backup/'deployment-metadata.txt').write_text('legacy fixture\n')
+    before_legacy=vps.hashes(); rc,out=wf('rollback-front',backup=str(backup),simulate='true'); check(rc==0 and 'LEGADO: simulação somente leitura' in out and 'SHA256SUMS conferidos' in out and vps.hashes()==before_legacy,'legacy simulation failed or mutated site')
+    rc_real,out_real=wf('rollback-front',backup=str(backup),simulate='false'); out+=out_real; check(rc_real!=0 and ('somente em simulação' in out_real or 'Backup inválido' in out_real) and vps.hashes()==before_legacy,'legacy real restore was not refused')
+    (backup/'files/nginx.conf').write_bytes(b'corrupt'); rc_bad,out_bad=wf('rollback-front',backup=str(backup),simulate='true'); out+=out_bad; check(rc_bad!=0 and 'Integridade do backup legado inválida' in out_bad and vps.hashes()==before_legacy,'corrupt legacy simulation accepted or changed site')
    ok=True; msg='PASS'
   except Exception as e: msg=f'FAIL: {e}'
   report=io.StringIO()
