@@ -28,7 +28,7 @@ jobs:
       - name: Validate backup path and host
         run: |
           set -euo pipefail
-          [[ "$BACKUP_PATH" =~ ^/opt/book-reviews-backup-[A-Za-z0-9._-]+$ ]] || { echo 'Caminho de backup inválido'; exit 1; }
+          [[ "$BACKUP_PATH" =~ ^/opt/book-reviews-(release-)?backup-[A-Za-z0-9._-]+$ ]] || { echo 'Caminho de backup inválido'; exit 1; }
           [[ "$VPS_HOST" == '147.15.74.174' ]] || { echo 'VPS_HOST ausente ou diferente do host aprovado'; exit 1; }
           [[ -n "$VPS_SSH_KEY" ]] || { echo 'Secret VPS_SSH_KEY ausente'; exit 1; }
           mkdir -p ~/.ssh && chmod 700 ~/.ssh
