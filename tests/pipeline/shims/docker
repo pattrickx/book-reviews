@@ -1,6 +1,14 @@
 #!/bin/bash
 set -u
 args=("$@")
+if [[ -f /tmp/harness/record-docker-operations ]]; then
+  touch /tmp/harness/docker-operations; sudo -n chmod 0666 /tmp/harness/docker-operations
+  printf '%s\n' "$*" >> /tmp/harness/docker-operations
+fi
+if [[ -f /tmp/harness/record-site-operations && "$*" == *'nginx -s reload'* ]]; then
+  touch /tmp/harness/site-operations; sudo -n chmod 0666 /tmp/harness/site-operations
+  printf 'reload %s\n' "$*" >> /tmp/harness/site-operations
+fi
 if [[ -f /tmp/harness/fail-once ]]; then
   IFS= read -r needle < /tmp/harness/fail-once || true
   case "$*" in

@@ -1,0 +1,17 @@
+#!/bin/bash
+set -eu
+args=("$@")
+joined="$*"
+if [[ -f /tmp/harness/fail-copy-second && "$joined" == *'/opt/book-reviews/'*'/opt/book-reviews-backup-'*'/files/'* ]]; then
+  count=$(cat /tmp/harness/copy-count 2>/dev/null || echo 0)
+  count=$((count+1)); printf '%s' "$count" > /tmp/harness/copy-count
+  if [[ "$count" -eq 2 ]]; then
+    rm -f /tmp/harness/fail-copy-second
+    echo 'injected second backup copy failure' >&2
+    exit 73
+  fi
+fi
+/bin/cp "${args[@]}"
+rc=$?
+if [[ $rc -eq 0 && -f /tmp/harness/record-backup-copies && "$joined" == *'/opt/book-reviews/'*'/opt/book-reviews-backup-'*'/files/'* ]]; then printf '%s\n' "$joined" >> /tmp/harness/copy-success; fi
+exit "$rc"
