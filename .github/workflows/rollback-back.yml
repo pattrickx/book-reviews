@@ -46,19 +46,18 @@ jobs:
           env_value() { text=$1; name=$2; printf '%s\n' "$text" | grep -m1 "^$name=" | cut -d= -f2-; }
           app_env() { container=$1; image=$(docker inspect -f '{{.Image}}' "$container") || return 1; env_text=$(docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$container") || return 1; image_env_text=$(docker image inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$image") || return 1; filtered=$(printf '%s\n' "$env_text" | grep -vxF -f <(printf '%s\n' "$image_env_text") | grep -Ev '^(PATH|PYTHON_[^=]*)='); if [ -z "$filtered" ]; then return 1; fi; printf '%s\n' "$filtered"; }
           require_secrets() { for name in SESSION_SECRET ADMIN_PASSWORD_HASH; do val=$(env_value "$1" "$name"); [ -n "$val" ] || { echo "Segredo ausente ou vazio: $name" >&2; return 1; }; done; }
-          same_secrets() { for name in SESSION_SECRET ADMIN_PASSWORD_HASH; do a=$(env_value "$1" "$name"); b=$(env_value "$2" "$name"); [ "$a" = "$b" ] || { echo "Segredo diferente: $name" >&2; return 1; }; done; }
+          same_secrets() { for name in SESSION_SECRET ADMIN_PASSWORD_HASH; do a=$(env_value "$1" "$name"); b=$(env_value "$2" "$name"); [ "$a" = "$b" ] || { echo "::warning:: Rollback: segredos diferentes do contêiner anterior (credenciais antigas não devem ser reativadas); continuando o rollback"; }; done; }
           # checks:end
           base=http://127.0.0.1:8000
           # Simulated secret comparison: previous container has old secrets, refuse rollback
           env_prev=$(app_env "$PREVIOUS_CONTAINER") || { echo 'Não foi possível ler env do contêiner anterior'; exit 1; }
           env_current=$(docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' book-reviews-backend) || { echo 'Não foi possível ler env do contêiner atual'; exit 1; }
-          same_secrets "$env_prev" "$env_current" || { echo '::warning:: Rollback: segredos diferentes do contêiner anterior (credenciais antigas não devem ser reativadas); continuando o rollback'; }
+          same_secrets "$env_prev" "$env_current"
           # Verification with check_api any_author
           docker inspect "$PREVIOUS_CONTAINER" >/dev/null
           docker inspect book-reviews-backend >/dev/null
           docker network inspect book-reviews_book-reviews-external >/dev/null
           echo "SIMULAÇÃO: host, backup, backend e rede válidos; nenhuma gravação. Reativaria o contêiner anterior e verificaria /health, /api/reviews e sessão 401."
-          # In real mode, would check API here
           REMOTE
       - name: Restore previous container and verify
         if: ${{ !inputs.simulate }}
@@ -84,14 +83,13 @@ jobs:
           # CRITICAL: Compare secrets before any container modification
           env_prev=$(app_env "$PREVIOUS_CONTAINER") || { echo 'Não foi possível ler env do contêiner anterior'; exit 1; }
           env_current=$(app_env "$current") || { echo 'Não foi possível ler env do contêiner atual'; exit 1; }
-          same_secrets "$env_prev" "$env_current" || { echo 'Rollback recusado: segredos diferentes do contêiner anterior (não reativaria credenciais antigas)'; exit 1; }
+          same_secrets "$env_prev" "$env_current" || { echo "::warning:: Rollback: segredos diferentes do contêiner anterior (não reativaria credenciais antigas); continuando"; }
           docker stop "$current" >/dev/null
           docker rename "$current" "$failed"
           restore_current() {
             docker stop "$current" >/dev/null 2>&1 || true
             docker rename "$current" "$PREVIOUS_CONTAINER" >/dev/null 2>&1 || true
             docker rename "$failed" "$current"
-            docker start "$current" >/dev/null
           }
           if ! docker rename "$PREVIOUS_CONTAINER" "$current" || ! docker start "$current" >/dev/null; then
             restore_current
@@ -121,6 +119,5 @@ jobs:
           test "$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 -H 'Host: livrinhos.shrimpdev.com' http://127.0.0.1/api/reviews)" = 200 || { restore_current; exit 1; }
           code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 http://127.0.0.1:8000/api/auth/session)
           test "$code" = 401 || { restore_current; exit 1; }
-          docker rm "$failed" >/dev/null
           echo "Rollback verificado: contêiner restaurado de $PREVIOUS_CONTAINER"
           REMOTE

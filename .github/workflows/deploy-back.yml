@@ -51,7 +51,7 @@ jobs:
           mkdir -p ~/.ssh && chmod 700 ~/.ssh
           printf '%s\n' '147.15.74.174 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIK3p/9N1Ow27OLZPzyQH0e8/RBZst1ACR80ZxMLNjHSL' > ~/.ssh/known_hosts
           printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
-          git archive --format=tar "$TARGET_SHA" | gzip > "$RUNNER_TEMP/back.tar.gz"
+          git archive --format=tar "$TARGET_SHA" app | gzip > "$RUNNER_TEMP/back.tar.gz"
           sha256sum "$RUNNER_TEMP/back.tar.gz" | awk '{print $1}' > "$RUNNER_TEMP/archive.sha256"
       - name: Validate host; simulate without writes
         if: ${{ inputs.simulate }}
@@ -85,7 +85,7 @@ jobs:
           # checks:begin
           http_code() { curl -sS -o /dev/null -w '%{http_code}' --max-time 10 "$@"; }
           check_reviews_json() { python3 -c 'import json,sys; d=json.load(sys.stdin); m=sys.argv[1]; ok=isinstance(d,dict) and isinstance(d.get("items"),list) and "reviews" not in d; ok=ok and (m!="require_author" or (bool(d["items"]) and all(isinstance(x,dict) and "book_author" in x for x in d["items"]))); sys.exit(0 if ok else 1)' "$1" 2>/dev/null || { echo 'JSON de reviews inválido'; return 1; }; }
-          check_api() { mode=$1; code=$(http_code "$base/health") || { echo 'Falha /health: esperado 200'; return 1; }; [ "$code" = 200 ] || { echo "Falha /health: esperado 200, recebido $code"; return 1; }; code=$(http_code "$base/api/reviews") || { echo 'Falha /api/reviews: esperado 200'; return 1; }; [ "$code" = 200 ] || { echo "Falha /api/reviews: esperado 200, recebido $code"; return 1; }; curl -fsS --max-time 10 "$base/api/reviews" | check_reviews_json "$mode" || { echo 'Falha /api/reviews: JSON inválido'; return 1; }; code=$(http_code "$base/api/auth/session") || { echo 'Falha /api/auth/session: esperado 401'; return 1; }; [ "$code" = 401 ] || { echo "Falha /api/auth/session: esperado 401, recebido $code"; return 1; }; }
+          check_api() { mode=$1; code=$(http_code "$base/health") || { echo 'Falha /health: esperado 200'; return 1; }; [ "$code" = 200 ] || { echo "Falha /health: esperado 200, recebido $code"; return 1; }; code=$(http_code "$base/api/reviews") || { echo 'Falha /api/reviews: esperado 200'; return 1; }; [ "$code" = 200 ] || { echo "Falha /api/reviews: esperado 200, recebido $code"; return 1; }; curl -sS --max-time 10 "$base/api/reviews" | check_reviews_json "$mode" || { echo 'Falha /api/reviews: JSON inválido'; return 1; }; code=$(http_code "$base/api/auth/session") || { echo 'Falha /api/auth/session: esperado 401'; return 1; }; [ "$code" = 401 ] || { echo "Falha /api/auth/session: esperado 401, recebido $code"; return 1; }; }
           env_value() { text=$1; name=$2; printf '%s\n' "$text" | grep -m1 "^$name=" | cut -d= -f2-; }
           app_env() { container=$1; image=$(docker inspect -f '{{.Image}}' "$container") || return 1; env_text=$(docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$container") || return 1; image_env_text=$(docker image inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$image") || return 1; filtered=$(printf '%s\n' "$env_text" | grep -vxF -f <(printf '%s\n' "$image_env_text") | grep -Ev '^(PATH|PYTHON_[^=]*)='); if [ -z "$filtered" ]; then return 1; fi; printf '%s\n' "$filtered"; }
           require_secrets() { for name in SESSION_SECRET ADMIN_PASSWORD_HASH; do val=$(env_value "$1" "$name"); [ -n "$val" ] || { echo "Segredo ausente ou vazio: $name" >&2; return 1; }; done; }
@@ -96,7 +96,8 @@ jobs:
             rc=$?
             if [ "$rc" -ne 0 ] && [ "$switched" -eq 1 ]; then
               echo 'Falha de verificação; restaurando contêiner anterior'
-              docker rm -f book-reviews-backend >/dev/null 2>&1 || true
+              docker stop book-reviews-backend >/dev/null 2>&1 || true
+              docker rename book-reviews-backend "book-reviews-backend-failed-$RUN_ID"
               docker rename "$prev" book-reviews-backend
               docker start book-reviews-backend >/dev/null
             fi
@@ -125,32 +126,29 @@ jobs:
           check_api require_author || exit 1
           # Verify via nginx and port 80 with Host header (exigência nº 2 do pai)
           if ! docker exec book-reviews-web nginx -t || ! docker exec book-reviews-web nginx -s reload; then
-            trap - EXIT
             rm -f "$envfile" "$archive" /tmp/back-$RUN_ID.sha256
             rm -rf "$stage"
             echo 'Verificação via nginx falhou; backend atual restaurado' >&2
             exit 1
           fi
-          REVIEWS_80=$(
+          REVIEWS_80=(
             for i in $(seq 1 10); do
-              code=$(curl -fsS --max-time 5 -H 'Host: livrinhos.shrimpdev.com' http://127.0.0.1/api/reviews -o /dev/null -w '%{http_code}' 2>/dev/null || echo 000)
+              code=$(curl -sS --max-time 5 -H 'Host: livrinhos.shrimpdev.com' http://127.0.0.1/api/reviews -o /dev/null -w '%{http_code}' 2>/dev/null || echo 000)
               [ "$code" = 200 ] && break
               sleep 1
             done
-            echo "$code"
           )
-          test "$REVIEWS_80" = 200 || { trap - EXIT; rm -f "$envfile" "$archive" /tmp/back-$RUN_ID.sha256; rm -rf "$stage"; echo 'Falha /api/reviews na porta 80 com Host header'; exit 1; }
-          SESSION_80_CODE=$(
+          test "$REVIEWS_80" = 200 || { trap EXIT; rm -f "$envfile" "$archive" /tmp/back-$RUN_ID.sha256; rm -rf "$stage"; echo 'Falha /api/reviews na porta 80 com Host header'; exit 1; }
+          SESSION_80_CODE=(
             for i in $(seq 1 10); do
-              code=$(curl -fsS --max-time 5 -H 'Host: livrinhos.shrimpdev.com' http://127.0.0.1/api/auth/session -o /dev/null -w '%{http_code}' 2>/dev/null || echo 000)
+              code=$(curl -sS --max-time 5 -H 'Host: livrinhos.shrimpdev.com' http://127.0.0.1/api/auth/session -o /dev/null -w '%{http_code}' 2>/dev/null || echo 000)
               [ "$code" = 401 ] && break
               sleep 1
             done
-            echo "$code"
           )
-          test "$SESSION_80_CODE" = 401 || { trap - EXIT; rm -f "$envfile" "$archive" /tmp/back-$RUN_ID.sha256; rm -rf "$stage"; echo 'Falha /api/auth/session na porta 80 com Host header'; exit 1; }
+          test "$SESSION_80_CODE" = 401 || { trap EXIT; rm -f "$envfile" "$archive" /tmp/back-$RUN_ID.sha256; rm -rf "$stage"; echo 'Falha /api/auth/session na porta 80 com Host header'; exit 1; }
           same_secrets "$env_active" "$(app_env "$old")" || { echo 'Segredos diferentes após deploy'; exit 1; }
-          trap - EXIT
+          trap EXIT
           rm -f "$envfile" "$archive" /tmp/back-$RUN_ID.sha256
           rm -rf "$stage"
           echo "Deploy verificado: imagem $image; contêiner anterior preservado como $prev"
