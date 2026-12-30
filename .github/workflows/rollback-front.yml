@@ -42,8 +42,10 @@ jobs:
           set -euo pipefail
           test "$(hostname)" = instance-20260610-1814
           test -d /opt/book-reviews && test -f /opt/book-reviews/.env
-          test -d "$BACKUP_PATH" && test -f "$BACKUP_PATH/nginx.conf"
-          echo "SIMULAÇÃO: backup existe e host/docroot válidos; nenhuma gravação. Restauraria os arquivos do backup e validaria nginx."
+          source="$BACKUP_PATH"
+          if [ -d "$BACKUP_PATH/files" ]; then source="$BACKUP_PATH/files"; fi
+          test -d "$source" && test -f "$source/nginx.conf"
+          echo "SIMULAÇÃO: backup existe e host/docroot válidos; nenhuma gravação. Restauraria os arquivos de $source e validaria nginx."
           REMOTE
       - name: Restore and verify
         if: ${{ !inputs.simulate }}
@@ -53,12 +55,14 @@ jobs:
           set -euo pipefail
           test "$(hostname)" = instance-20260610-1814
           root=/opt/book-reviews
-          test -d "$root" && test -f "$root/.env" && test -d "$BACKUP_PATH"
+          source="$BACKUP_PATH"
+          if [ -d "$BACKUP_PATH/files" ]; then source="$BACKUP_PATH/files"; fi
+          test -d "$root" && test -f "$root/.env" && test -d "$source"
           while IFS= read -r -d '' file; do
-            rel=${file#"$BACKUP_PATH"/}
+            rel=${file#"$source"/}
             case "$rel" in .env|../*|/*) echo 'Arquivo de backup não permitido' >&2; exit 1;; esac
-            install -D -m "$(stat -c %a "$file")" "$file" "$root/$rel"
-          done < <(find "$BACKUP_PATH" -type f -print0)
+            if [ "$rel" = nginx.conf ]; then cat "$file" > "$root/nginx.conf"; else install -D -m "$(stat -c %a "$file")" "$file" "$root/$rel"; fi
+          done < <(find "$source" -type f -print0)
           docker exec book-reviews-web nginx -t
           docker exec book-reviews-web nginx -s reload
           curl --fail --silent --show-error --max-time 20 http://127.0.0.1/ >/dev/null
