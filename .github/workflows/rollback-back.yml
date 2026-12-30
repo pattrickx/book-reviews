@@ -57,18 +57,42 @@ jobs:
           current=book-reviews-backend
           docker inspect "$PREVIOUS_CONTAINER" >/dev/null
           docker inspect "$current" >/dev/null
+          failed="book-reviews-backend-failed-$(date -u +%Y%m%dT%H%M%SZ)"
           docker stop "$current" >/dev/null
-          docker rm "$current" >/dev/null
-          docker rename "$PREVIOUS_CONTAINER" "$current"
-          docker start "$current" >/dev/null
+          docker rename "$current" "$failed"
+          restore_current() {
+            docker stop "$current" >/dev/null 2>&1 || true
+            docker rename "$current" "$PREVIOUS_CONTAINER" >/dev/null 2>&1 || true
+            docker rename "$failed" "$current"
+            docker start "$current" >/dev/null
+          }
+          if ! docker rename "$PREVIOUS_CONTAINER" "$current" || ! docker start "$current" >/dev/null; then
+            restore_current
+            echo 'Falha ao iniciar o contêiner anterior; backend atual restaurado' >&2
+            exit 1
+          fi
+          verified=false
           for i in $(seq 1 30); do
-            if [ "$(docker inspect -f '{{.State.Running}}' "$current")" = true ] && curl -fsS --max-time 3 http://127.0.0.1:8000/health >/dev/null; then break; fi
+            if [ "$(docker inspect -f '{{.State.Running}}' "$current")" = true ] && curl -fsS --max-time 3 http://127.0.0.1:8000/health >/dev/null; then
+              reviews=$(curl -fsS --max-time 5 http://127.0.0.1:8000/api/reviews) || { sleep 2; continue; }
+              if printf '%s' "$reviews" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert isinstance(d,dict) and isinstance(d.get("items"),list), "items must be a list"' && [ "$(curl -sS -o /dev/null -w '%{http_code}' --max-time 5 http://127.0.0.1:8000/api/reviews)" = 200 ]; then verified=true; break; fi
+            fi
             sleep 2
           done
-          curl -fsS --max-time 10 http://127.0.0.1:8000/health >/dev/null
-          reviews=$(curl -fsS --max-time 10 http://127.0.0.1:8000/api/reviews)
-          printf '%s' "$reviews" | python3 -c 'import json,sys; d=json.load(sys.stdin); rows=d.get("items",[]) if isinstance(d,dict) else d; assert isinstance(rows,list), "items must be a list"'
+          if [ "$verified" != true ]; then
+            restore_current
+            echo 'Verificação do contêiner anterior falhou; backend atual restaurado' >&2
+            exit 1
+          fi
+          if ! docker exec nginx nginx -t || ! docker exec nginx nginx -s reload || ! curl -fsS --max-time 10 -H 'Host: livrinhos.shrimpdev.com' http://127.0.0.1/api/reviews >/tmp/reviews.json || ! python3 -c 'import json; d=json.load(open("/tmp/reviews.json")); assert isinstance(d,dict) and isinstance(d.get("items"),list)' </dev/null; then
+            restore_current
+            docker exec nginx nginx -t && docker exec nginx nginx -s reload
+            echo 'Verificação via nginx falhou; backend atual restaurado' >&2
+            exit 1
+          fi
+          test "$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 -H 'Host: livrinhos.shrimpdev.com' http://127.0.0.1/api/reviews)" = 200 || { restore_current; exit 1; }
           code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 http://127.0.0.1:8000/api/auth/session)
-          test "$code" = 401
+          test "$code" = 401 || { restore_current; exit 1; }
+          docker rm "$failed" >/dev/null
           echo "Rollback verificado: contêiner restaurado de $PREVIOUS_CONTAINER"
           REMOTE
