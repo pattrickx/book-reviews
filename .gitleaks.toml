@@ -1,0 +1,21 @@
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Synthetic credentials in isolated test fixtures; not production credentials"
+condition = "AND"
+paths = [
+  '''app/tests/test_affiliate_long_url\.py''',
+  '''app/tests/test_auth_reviews\.py''',
+  '''app/tests/test_affiliate\.py''',
+  '''app/tests/test_delete_book_asin\.py''',
+  '''app/tests/test_publication\.py''',
+  '''app/tests/test_url_length_lb17\.py''',
+  '''app/tests/test_scrypt_maxmem\.py''',
+]
+regexTarget = "line"
+regexes = ['''(?i)(?:SECRET|PASSWORD|setenv)''']
+
+[[allowlists]]
+description = "Kanban planning command example, manually reviewed as non-secret"
+paths = [ '''prototipos/v2/PRE-PLANO-KANBAN\.md''' ]
