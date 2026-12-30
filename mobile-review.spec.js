@@ -3,7 +3,7 @@ const { test, expect } = require('@playwright/test');
 const BASE = process.env.LB_BASE || 'http://127.0.0.1:4173';
 
 for (const viewport of [{width:360,height:800},{width:390,height:844},{width:768,height:1024}]) {
-  test(`review cover layout ${viewport.width}x${viewport.height}`, async ({page}) => {
+  test(`review cover layout ${viewport.width}x${viewport.height}`, async ({page}, testInfo) => {
     await page.route('**/api/reviews/teste-capa', route => route.fulfill({
       contentType:'application/json',
       body: JSON.stringify({slug:'teste-capa',book_title:'Livro de teste responsivo',review_title:'Uma review para validar a capa',review_body:'Primeiro parágrafo da review.\n\nSegundo parágrafo da review.',reviewer_rating:4,status:'published',price_current:39.9,price_previous:49.9,affiliate_url:'https://www.amazon.com.br/dp/exemplo',image_url:'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="600" height="900"%3E%3Crect width="600" height="900" fill="%23f2a7b8"/%3E%3Ctext x="300" y="450" text-anchor="middle" font-size="48" fill="%235a3942"%3ECAPA%3C/text%3E%3C/svg%3E'})
@@ -27,12 +27,12 @@ for (const viewport of [{width:360,height:800},{width:390,height:844},{width:768
       };
     });
     console.log(JSON.stringify({viewport,metrics}));
-    await page.screenshot({path:`mobile-review-${viewport.width}.png`,fullPage:true});
+    await page.screenshot({path:testInfo.outputPath(`mobile-review-${viewport.width}.png`),fullPage:true});
     expect(metrics.documentScrollWidth).toBeLessThanOrEqual(metrics.viewportWidth);
   });
 }
 
-test('editor cover preview at 360px', async ({page}) => {
+test('editor cover preview at 360px', async ({page}, testInfo) => {
   await page.route('**/api/auth/session', route => route.fulfill({
     contentType:'application/json',
     body: JSON.stringify({authenticated:true,role:'admin'})
@@ -59,6 +59,6 @@ test('editor cover preview at 360px', async ({page}) => {
     };
   });
   console.log(JSON.stringify({viewport:{width:360,height:800},metrics}));
-  await page.screenshot({path:'mobile-editor-cover-360.png',fullPage:true});
+  await page.screenshot({path:testInfo.outputPath('mobile-editor-cover-360.png'),fullPage:true});
   expect(metrics.documentScrollWidth).toBeLessThanOrEqual(metrics.viewportWidth);
 });

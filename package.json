@@ -1,0 +1,15 @@
+{
+  "name": "book-reviews-front",
+  "version": "1.0.0",
+  "private": true,
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "check:assets": "node scripts/check-asset-hashes.js",
+    "test:scripts": "node --test scripts/check-asset-hashes.test.js",
+    "test:e2e": "playwright test",
+    "test": "npm run check:assets && npm run test:scripts && npm run test:e2e"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1"
+  }
+}
