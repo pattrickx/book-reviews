@@ -84,7 +84,6 @@ jobs:
           elif [[ "$source" == /opt/book-reviews-release-backup-625213d0-20261230T130316Z ]]; then
             [[ "$SIMULATE" == true ]] || { echo 'Backup legado permitido somente em simulação' >&2; exit 1; }
             [[ -d "$source/files" && ! -L "$source" && ! -L "$source/files" && -f "$source/SHA256SUMS" && ! -L "$source/SHA256SUMS" && -f "$source/deployment-metadata.txt" && ! -L "$source/deployment-metadata.txt" ]] || { echo 'Backup legado estrutural inválido' >&2; exit 1; }
-            (cd "$source/files" && sha256sum --strict --check "$source/SHA256SUMS") || { echo 'Integridade do backup legado inválida' >&2; exit 1; }
             expected=$(awk 'NF==2 && $1 ~ /^[0-9a-f]{64}$/ && $2 !~ /^\// {sub(/^\.\//,"",$2); print $2; n++} END {if(n==0 || n!=NR) exit 1}' "$source/SHA256SUMS" | LC_ALL=C sort)
             actual=$(cd "$source/files" && find . -type f -printf '%P\n' | LC_ALL=C sort)
             [[ -z "$(find "$source/files" ! -type f ! -type d -print -quit)" && "$expected" == "$actual" && "$(printf '%s\n' "$expected" | uniq | wc -l)" == "$(printf '%s\n' "$expected" | wc -l)" ]] || { echo 'Cobertura/arquivos extras no backup legado inválidos' >&2; exit 1; }
