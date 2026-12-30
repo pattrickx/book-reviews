@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Executor for workflows inside the isolated DIND harness."""
 import contextlib, io, os, pathlib, re, secrets, subprocess, sys, tempfile, time
-ROOT=pathlib.Path('/repo'); SCENARIOS={1:'deploy-front ok',2:'deploy-front frontbad',3:'deploy-front then rollback-front',4:'rollback-front invalid paths',5:'deploy-back ok',6:'deploy-back back80',7:'deploy-back then rollback-back',8:'rollback-back invalid names',9:'deploy-back fail rename rollback',10:'deploy-back fail run',11:'noci deploy front/back',12:'front unreadable-target guard and unrelated legacy file',13:'front rollback after post-write failure',14:'front backup-copy failure has no site writes or reload',15:'front rollback rejects invalid v1 backups before site changes',16:'front historical backup simulation integrity and real refusal'}
+ROOT=pathlib.Path('/repo'); SCENARIOS={1:'deploy-front ok',2:'deploy-front frontbad',3:'deploy-front then rollback-front',4:'rollback-front invalid paths',5:'deploy-back ok',6:'deploy-back back80',7:'deploy-back then rollback-back',8:'rollback-back invalid names',9:'deploy-back fail rename rollback',10:'deploy-back fail run',11:'noci deploy front/back',12:'front unreadable-target guard and unrelated legacy file',13:'front rollback after post-write failure',14:'front backup-copy failure has no site writes or reload',15:'front rollback rejects invalid v1 backups before site changes',16:'front historical backup simulation integrity and real refusal',17:'front non-directory parent refuses before READY and mode parity'}
 
 def workflow(name):
  import yaml
@@ -46,7 +46,7 @@ def main():
  for n in selected:
   title=SCENARIOS[n]; print(f'\n=== {n}: {title} ==='); out=''; ok=False
   try:
-   if n in (1,2,3,4,11,12,13,14,15): vps.reset(shas); before=vps.hashes()
+   if n in (1,2,3,4,11,12,13,14,15,16,17): vps.reset(shas); before=vps.hashes()
    if n==1:
     rc,out=wf('deploy-front',sha=shas['ok'],simulate='false'); check(rc==0,'deploy front falhou'); check('release-ok' in pathlib.Path('/opt/book-reviews/index.html').read_text(),'release-ok ausente'); backups=list(pathlib.Path('/opt').glob('book-reviews-backup-*')); check(backups,'backup ausente'); check((backups[-1]/'files/nginx.conf').is_file() and 'new\tassets/release-extra.txt' in (backups[-1]/'manifest').read_text(),'nginx.conf ou novo alvo ausente no backup'); check(vps.http(80,'/')==200,'HTTP 80')
    elif n==2:
@@ -139,11 +139,34 @@ def main():
     files={'index.html':b'legacy index','nginx.conf':b'legacy nginx','robots.txt':b'User-agent: *\n'}
     for rel,data in files.items():
      dest=backup/'files'/rel; dest.parent.mkdir(parents=True,exist_ok=True); dest.write_bytes(data)
-    sums=''.join(f'{hashlib.sha256(data).hexdigest()}  {rel}\n' for rel,data in sorted(files.items()))
+    sums=''.join(f'{hashlib.sha256(data).hexdigest()}  ./{rel}\n' for rel,data in sorted(files.items()))
     (backup/'SHA256SUMS').write_text(sums); (backup/'deployment-metadata.txt').write_text('legacy fixture\n')
+    harness_dir=pathlib.Path('/tmp/harness'); harness_dir.mkdir(parents=True,exist_ok=True); harness_dir.chmod(0o777)
+    ops=pathlib.Path('/tmp/harness/docker-operations'); ops.write_text(''); ops.chmod(0o666); (harness_dir/'record-docker-operations').write_text('1')
+    siteops=pathlib.Path('/tmp/harness/site-operations'); siteops.write_text(''); siteops.chmod(0o666); (harness_dir/'record-site-operations').write_text('1')
     before_legacy=vps.hashes(); rc,out=wf('rollback-front',backup=str(backup),simulate='true'); check(rc==0 and 'LEGADO: simulação somente leitura' in out and 'SHA256SUMS conferidos' in out and vps.hashes()==before_legacy,'legacy simulation failed or mutated site')
     rc_real,out_real=wf('rollback-front',backup=str(backup),simulate='false'); out+=out_real; check(rc_real!=0 and ('somente em simulação' in out_real or 'Backup inválido' in out_real) and vps.hashes()==before_legacy,'legacy real restore was not refused')
     (backup/'files/nginx.conf').write_bytes(b'corrupt'); rc_bad,out_bad=wf('rollback-front',backup=str(backup),simulate='true'); out+=out_bad; check(rc_bad!=0 and 'Integridade do backup legado inválida' in out_bad and vps.hashes()==before_legacy,'corrupt legacy simulation accepted or changed site')
+    check(ops.read_text()=='' and siteops.read_text()=='','legacy wrote/reloaded')
+   elif n==17:
+    import hashlib
+    definitions=[]
+    for name in ('deploy-front','rollback-front'):
+     text=(ROOT/'.github/workflows'/f'{name}.yml').read_text()
+     definitions.extend(re.findall(r'          validate_v1\(\) \{\n.*?^          \}\n',text,re.M|re.S))
+    check(len(definitions)==3 and len(set(definitions))==1,'v1 preflight definitions diverge')
+    harness_dir=pathlib.Path('/tmp/harness'); harness_dir.mkdir(parents=True,exist_ok=True); harness_dir.chmod(0o777)
+    ops=harness_dir/'docker-operations'; ops.write_text(''); ops.chmod(0o666); (harness_dir/'record-docker-operations').write_text('1')
+    siteops=harness_dir/'site-operations'; siteops.write_text(''); siteops.chmod(0o666); (harness_dir/'record-site-operations').write_text('1')
+    parent=pathlib.Path('/opt/book-reviews/admin'); __import__('shutil').rmtree(parent,ignore_errors=True); parent.write_text('not a directory')
+    before_parent=vps.hashes()
+    rc,out=wf('deploy-front',sha=shas['ok'],simulate='false')
+    check(rc!=0 and 'Pai' in out and not list(pathlib.Path('/opt').glob('book-reviews-backup-*/READY')) and ops.read_text()=='' and siteops.read_text()=='' and vps.hashes()==before_parent,'deploy parent accepted or wrote/armed')
+    backup=pathlib.Path('/opt/book-reviews-backup-parent'); (backup/'files').mkdir(parents=True)
+    manifest='new\tadmin/new.html\t-\n'; (backup/'manifest').write_text(manifest); (backup/'READY').write_text(f'version=1\ntotal=1\nmanifest_sha256={hashlib.sha256(manifest.encode()).hexdigest()}\n')
+    for simulate in ('true','false'):
+     rc,o=wf('rollback-front',backup=str(backup),simulate=simulate); out+=o
+     check(rc!=0 and 'não diretório em pai' in o and ops.read_text()=='' and siteops.read_text()=='' and vps.hashes()==before_parent,'rollback mode parity failed')
    ok=True; msg='PASS'
   except Exception as e: msg=f'FAIL: {e}'
   report=io.StringIO()
