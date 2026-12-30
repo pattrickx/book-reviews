@@ -1,5 +1,12 @@
 # book-reviews — Deployment Notes
 
+## CI/CD implementation record (2026-12-30)
+- Front deploy and rollback workflows merged: PRs [#5](https://github.com/pattrickx/book-reviews/pull/5), [#6](https://github.com/pattrickx/book-reviews/pull/6), [#7](https://github.com/pattrickx/book-reviews/pull/7), [#8](https://github.com/pattrickx/book-reviews/pull/8). Final workflow changes are in main; front/back CI passed on the PRs and main pushes.
+- Production was **not deployed**. `simulate=true` succeeded: [deploy simulation](https://github.com/pattrickx/book-reviews/actions/runs/52773694782) and [rollback simulation](https://github.com/pattrickx/book-reviews/actions/runs/52773952042).
+- Invalid SHA was rejected before SSH: [run](https://github.com/pattrickx/book-reviews/actions/runs/52773823711).
+- VPS frontend file hashes were identical before/after simulations (126 files; `.env` excluded). Rollback simulation validated the archived backup at `/opt/book-reviews-release-backup-625213d0-20261230T130316Z`.
+- Details: `.github/workflows/deploy-front.yml` and `.github/workflows/rollback-front.yml`; deploy concurrency group is `producao`. Production deployment remains gated on separate security and QA approvals.
+
 ## Architecture Decision Records
 
 ### ADR-001: Static Site with Nginx (No Backend in MVP)

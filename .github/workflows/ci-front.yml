@@ -2,7 +2,7 @@ name: CI front
 on:
   pull_request:
     branches: [main]
-    paths: ['*.html', 'admin/**', 'assets/**', 'tests/**', '*playwright*', 'scripts/**', 'package.json', 'package-lock.json', '.github/workflows/ci-front.yml', '.github/workflows/deploy-front.yml', '.github/workflows/rollback-front.yml']
+    paths: ['*.html', 'admin/**', 'assets/**', 'tests/**', '*playwright*', 'scripts/**', 'package.json', 'package-lock.json', 'DEPLOY_NOTES.md', '.github/workflows/ci-front.yml', '.github/workflows/deploy-front.yml', '.github/workflows/rollback-front.yml']
   push:
     branches: [main]
 permissions:
