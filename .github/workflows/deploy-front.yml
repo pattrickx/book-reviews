@@ -115,9 +115,11 @@ jobs:
               count=$((count+1))
             done < "$source/manifest"
             [[ "$count" -eq "$total" ]] || { echo 'Total do manifesto divergente' >&2; return 1; }
-            expected=$(awk -F '\t' '$1=="existing" {print $2}' "$source/manifest" | LC_ALL=C sort)
-            actual=$(cd "$source/files" && find . -type f -printf '%P\n' | LC_ALL=C sort)
-            [[ -z "$(find "$source/files" ! -type f ! -type d -print -quit)" && "$expected" == "$actual" ]] || { echo 'Conjunto/tipos de cópias divergente' >&2; return 1; }
+            expected=$(awk -F '\t' '$1=="existing" {print $2}' "$source/manifest" | LC_ALL=C sort) || { echo 'Enumeração do manifesto falhou' >&2; return 1; }
+            actual=$(cd "$source/files" && find . -type f -printf '%P\n' | LC_ALL=C sort) || { echo 'Enumeração das cópias falhou' >&2; return 1; }
+            local unexpected
+            unexpected=$(find "$source/files" ! -type f ! -type d -print -quit) || { echo 'Enumeração dos tipos falhou' >&2; return 1; }
+            [[ -z "$unexpected" && "$expected" == "$actual" ]] || { echo 'Conjunto/tipos de cópias divergente' >&2; return 1; }
             local trusted="${artifact_inventory:-}"
             if [[ -n "${artifact_targets:-}" && -s "$artifact_targets" && ! -L "$artifact_targets" ]]; then trusted=$(cat "$artifact_targets"); fi
             [[ -n "$trusted" ]] || { echo 'Fonte confiável do inventário ausente' >&2; return 1; }
@@ -142,7 +144,7 @@ jobs:
           trap rollback EXIT
           tar -xzf "$archive" -C "$stage"
           # Derive the exact write set from the extracted artifact; unrelated legacy files are never read.
-          (cd "$stage" && find . -type f -printf '%P\n' | LC_ALL=C sort) > "$stage-targets"
+          (cd "$stage" && find . -type f -printf '%P\n' | LC_ALL=C sort) > "$stage-targets" || { echo 'Enumeração do artefato falhou' >&2; exit 1; }
           test -s "$stage-targets" || { echo 'Artefato sem arquivos' >&2; exit 1; }
           while IFS= read -r rel; do
             rel=${rel#./}
@@ -176,9 +178,10 @@ jobs:
           test "$total" -gt 0 || { echo 'Manifesto vazio' >&2; exit 1; }
           cut -f2 "$backup/manifest" > "$stage-manifest-targets"
           diff -u "$stage-targets" "$stage-manifest-targets" >/dev/null || { echo 'Manifesto não corresponde ao artefato; READY não publicado' >&2; exit 1; }
-          expected_files=$(awk -F '\t' '$1=="existing" {print $2}' "$backup/manifest" | LC_ALL=C sort)
-          actual_files=$(cd "$backup/files" && find . -type f -printf '%P\n' | LC_ALL=C sort)
-          [[ -z "$(find "$backup/files" -type l -print -quit)" && "$expected_files" == "$actual_files" ]] || { echo 'Conjunto/tipos de cópias divergente; READY não publicado' >&2; exit 1; }
+          expected_files=$(awk -F '\t' '$1=="existing" {print $2}' "$backup/manifest" | LC_ALL=C sort) || { echo 'Enumeração do manifesto falhou; READY não publicado' >&2; exit 1; }
+          actual_files=$(cd "$backup/files" && find . -type f -printf '%P\n' | LC_ALL=C sort) || { echo 'Enumeração das cópias falhou; READY não publicado' >&2; exit 1; }
+          unexpected=$(find "$backup/files" -type l -print -quit) || { echo 'Enumeração dos tipos falhou; READY não publicado' >&2; exit 1; }
+          [[ -z "$unexpected" && "$expected_files" == "$actual_files" ]] || { echo 'Conjunto/tipos de cópias divergente; READY não publicado' >&2; exit 1; }
           digest=$(sha256sum "$backup/manifest" | awk '{print $1}')
           printf 'version=1\ntotal=%s\nmanifest_sha256=%s\n' "$total" "$digest" > "$backup/READY.tmp"
           source="$backup"; artifact_targets="$stage-targets"

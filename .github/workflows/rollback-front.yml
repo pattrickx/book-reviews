@@ -91,9 +91,11 @@ jobs:
               count=$((count+1))
             done < "$source/manifest"
             [[ "$count" -eq "$total" ]] || { echo 'Total do manifesto divergente' >&2; return 1; }
-            expected=$(awk -F '\t' '$1=="existing" {print $2}' "$source/manifest" | LC_ALL=C sort)
-            actual=$(cd "$source/files" && find . -type f -printf '%P\n' | LC_ALL=C sort)
-            [[ -z "$(find "$source/files" ! -type f ! -type d -print -quit)" && "$expected" == "$actual" ]] || { echo 'Conjunto/tipos de cópias divergente' >&2; return 1; }
+            expected=$(awk -F '\t' '$1=="existing" {print $2}' "$source/manifest" | LC_ALL=C sort) || { echo 'Enumeração do manifesto falhou' >&2; return 1; }
+            actual=$(cd "$source/files" && find . -type f -printf '%P\n' | LC_ALL=C sort) || { echo 'Enumeração das cópias falhou' >&2; return 1; }
+            local unexpected
+            unexpected=$(find "$source/files" ! -type f ! -type d -print -quit) || { echo 'Enumeração dos tipos falhou' >&2; return 1; }
+            [[ -z "$unexpected" && "$expected" == "$actual" ]] || { echo 'Conjunto/tipos de cópias divergente' >&2; return 1; }
             local trusted="${artifact_inventory:-}"
             if [[ -n "${artifact_targets:-}" && -s "$artifact_targets" && ! -L "$artifact_targets" ]]; then trusted=$(cat "$artifact_targets"); fi
             [[ -n "$trusted" ]] || { echo 'Fonte confiável do inventário ausente' >&2; return 1; }
@@ -104,8 +106,9 @@ jobs:
             [[ "$SIMULATE" == true ]] || { echo 'Backup legado permitido somente em simulação' >&2; exit 1; }
             [[ -d "$source/files" && ! -L "$source" && ! -L "$source/files" && -f "$source/SHA256SUMS" && ! -L "$source/SHA256SUMS" && -f "$source/deployment-metadata.txt" && ! -L "$source/deployment-metadata.txt" ]] || { echo 'Backup legado estrutural inválido' >&2; exit 1; }
             expected=$(awk 'NF==2 && $1 ~ /^[0-9a-f]{64}$/ && $2 !~ /^\// {sub(/^\.\//,"",$2); print $2; n++} END {if(n==0 || n!=NR) exit 1}' "$source/SHA256SUMS" | LC_ALL=C sort)
-            actual=$(cd "$source/files" && find . -type f -printf '%P\n' | LC_ALL=C sort)
-            [[ -z "$(find "$source/files" ! -type f ! -type d -print -quit)" && "$expected" == "$actual" && "$(printf '%s\n' "$expected" | uniq | wc -l)" == "$(printf '%s\n' "$expected" | wc -l)" ]] || { echo 'Cobertura/arquivos extras no backup legado inválidos' >&2; exit 1; }
+            actual=$(cd "$source/files" && find . -type f -printf '%P\n' | LC_ALL=C sort) || { echo 'Enumeração das cópias legadas falhou' >&2; exit 1; }
+            unexpected=$(find "$source/files" ! -type f ! -type d -print -quit) || { echo 'Enumeração dos tipos legados falhou' >&2; exit 1; }
+            [[ -z "$unexpected" && "$expected" == "$actual" && "$(printf '%s\n' "$expected" | uniq | wc -l)" == "$(printf '%s\n' "$expected" | wc -l)" ]] || { echo 'Cobertura/arquivos extras no backup legado inválidos' >&2; exit 1; }
             while IFS= read -r rel; do
               case "$rel" in *.html|admin/*|assets/*|nginx.conf|robots.txt) ;; *) echo "Caminho legado não autorizado: $rel" >&2; exit 1;; esac
               [[ "$rel" != /* && "/$rel/" != *"/../"* && "/$rel/" != *"/./"* && "$rel" != *//* && "$rel" != */ ]] || { echo 'Caminho legado inválido' >&2; exit 1; }
@@ -157,9 +160,11 @@ jobs:
               count=$((count+1))
             done < "$source/manifest"
             [[ "$count" -eq "$total" ]] || { echo 'Total do manifesto divergente' >&2; return 1; }
-            expected=$(awk -F '\t' '$1=="existing" {print $2}' "$source/manifest" | LC_ALL=C sort)
-            actual=$(cd "$source/files" && find . -type f -printf '%P\n' | LC_ALL=C sort)
-            [[ -z "$(find "$source/files" ! -type f ! -type d -print -quit)" && "$expected" == "$actual" ]] || { echo 'Conjunto/tipos de cópias divergente' >&2; return 1; }
+            expected=$(awk -F '\t' '$1=="existing" {print $2}' "$source/manifest" | LC_ALL=C sort) || { echo 'Enumeração do manifesto falhou' >&2; return 1; }
+            actual=$(cd "$source/files" && find . -type f -printf '%P\n' | LC_ALL=C sort) || { echo 'Enumeração das cópias falhou' >&2; return 1; }
+            local unexpected
+            unexpected=$(find "$source/files" ! -type f ! -type d -print -quit) || { echo 'Enumeração dos tipos falhou' >&2; return 1; }
+            [[ -z "$unexpected" && "$expected" == "$actual" ]] || { echo 'Conjunto/tipos de cópias divergente' >&2; return 1; }
             local trusted="${artifact_inventory:-}"
             if [[ -n "${artifact_targets:-}" && -s "$artifact_targets" && ! -L "$artifact_targets" ]]; then trusted=$(cat "$artifact_targets"); fi
             [[ -n "$trusted" ]] || { echo 'Fonte confiável do inventário ausente' >&2; return 1; }
