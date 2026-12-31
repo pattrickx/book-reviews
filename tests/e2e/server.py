@@ -98,13 +98,13 @@ affiliate_service.PAUSE_MIN_S = affiliate_service.PAUSE_MAX_S = 0
 affiliate_router.extract_from_link = affiliate_service.extract_from_link
 
 import mimetypes  # noqa: E402
-from fastapi.responses import FileResponse, PlainTextResponse  # noqa: E402
+from fastapi.responses import FileResponse, PlainTextResponse, RedirectResponse  # noqa: E402
 from main import app  # noqa: E402
 
 PAGES = {"/": "index.html", "/index.html": "index.html", "/review.html": "review.html",
          "/login.html": "login.html", "/admin/reviews/new.html": "admin/reviews/new.html",
          "/admin/reviews/edit.html": "admin/reviews/edit.html", "/reviews": "reviews.html",
-         "/reviews/": "reviews.html", "/robots.txt": "robots.txt", "/sitemap.xml": "assets/sitemap.xml"}
+         "/robots.txt": "robots.txt", "/sitemap.xml": "assets/sitemap.xml"}
 # Tira somente o root da instância E2E; preserva handlers, auth e rotas reais.
 app.router.routes[:] = [r for r in app.router.routes if not (getattr(r, "path", None) == "/" and "GET" in getattr(r, "methods", set()))]
 
@@ -113,6 +113,8 @@ app.router.routes[:] = [r for r in app.router.routes if not (getattr(r, "path", 
 @app.get("/{path:path}", include_in_schema=False)
 async def local_web(path: str = ""):
     raw = unquote(path)
+    if raw == "reviews/":
+        return RedirectResponse(url="/reviews", status_code=301)
     url = "/" + raw
     rel = PAGES.get(url)
     if rel is None and raw.startswith("assets/") and ".." not in Path(raw).parts:

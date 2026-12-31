@@ -81,6 +81,11 @@ def test_publish_valido_e_r10_com_dados_de_livro_vazios(setup_api):
     assert reviews.rows[0]["book_id"] == "book-verified"
     assert response.json()["book_author"] is None
 
+    public_client = TestClient(app, base_url="https://testserver")
+    public_response = public_client.get("/api/reviews")
+    assert public_response.status_code == 200
+    assert response.json()["slug"] in [item["slug"] for item in public_response.json()["items"]]
+
 
 def test_publish_sem_link_retorna_blocker_sem_escritas_inclusive_autor(setup_api):
     client, reviews, books, authors = setup_api
