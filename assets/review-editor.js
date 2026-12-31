@@ -382,8 +382,8 @@
 
   let desfazerBusca = null;
 
-  function situacaoBusca(html, falhou, desfazer) {
-    $("busca-situacao").textContent = String(html);
+  function situacaoBusca(texto, falhou, desfazer) {
+    $("busca-situacao").textContent = String(texto);
     $("busca-situacao").classList.toggle("falhou", !!falhou);
     desfazerBusca = desfazer || null;
     $("busca-desfazer").hidden = !desfazer;
@@ -411,10 +411,13 @@
     $("buscar-texto").textContent = "Buscar informações do livro";
     pintar();
 
-    if (resposta.status === 401) { voltarAoLogin(); return; }
+    if (resposta.error?.status === 401) {
+      if (!voltarAoLogin()) situacaoBusca("Não foi possível guardar suas alterações. Esta página continua aberta.", true);
+      return;
+    }
 
     if (lerLink().url !== link.url) {
-      situacaoBusca("<b>O link mudou durante a busca.</b> Busque de novo para usar o link atual.", true);
+      situacaoBusca("O link mudou durante a busca. Busque de novo para usar o link atual.", true);
       return;
     }
     if (resposta.status !== "verified") {
@@ -444,7 +447,7 @@
     vieram.forEach((c) => { if (c !== "image_url") $(c).classList.add("preenchido"); });
     asinBuscado = link.asin;
     pintar();
-    situacaoBusca("<b>Preenchemos " + listar(vieram) + ".</b>" + (vazios.length ? " Não encontramos " + listar(vazios) + ": preencha se quiser ou deixe em branco." : " Confira e mude o que precisar."), false, function () {
+    situacaoBusca("Preenchemos " + listar(vieram) + "." + (vazios.length ? " Não encontramos " + listar(vazios) + ": preencha se quiser ou deixe em branco." : " Confira e mude o que precisar."), false, function () {
       preencher(anteriores);
       asinBuscado = asinAntes;
       pintar();
@@ -525,6 +528,22 @@
 
   /* ---------- Eventos ---------- */
 
+  $("form").addEventListener("focusin", function (e) {
+    const el = e.target;
+    if (!(el instanceof HTMLElement) || !el.matches("input, textarea, button, [tabindex]:not([tabindex='-1'])")) return;
+    requestAnimationFrame(function () {
+      if (document.activeElement !== el || !el.matches(":focus-visible")) return;
+      const rect = el.getBoundingClientRect();
+      const header = document.querySelector(".site-header")?.getBoundingClientRect();
+      const top = header && header.bottom > 0 ? Math.min(innerHeight, Math.max(0, header.bottom)) : 0;
+      const height = Math.max(0, innerHeight - top);
+      const oversized = rect.height > height;
+      const clipped = oversized
+        ? rect.top < top || rect.top >= innerHeight
+        : rect.top < top || rect.bottom > innerHeight;
+      if (clipped) el.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
+    });
+  });
   $("form").addEventListener("submit", function (e) { e.preventDefault(); salvar(); });
   $("form").addEventListener("input", function (e) {
     if (e.target.tagName === "TEXTAREA") ajustar(e.target);

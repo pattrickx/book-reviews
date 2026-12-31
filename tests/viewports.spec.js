@@ -212,6 +212,7 @@ for (const [largura, altura] of larguras) {
       await expectNoOverflow(page, '#login-form');
     });
 
+
     test('editor: nota acessível por teclado', async ({ page }) => {
       test.skip(largura !== 390, 'Executa uma vez no preset mobile de 390px');
       await page.route('**/api/auth/session', rota => rota.fulfill({ status: 200, json: { authenticated: true, role: 'admin' } }));
@@ -267,4 +268,120 @@ for (const [largura, altura] of larguras) {
       }
     });
   });
+}
+
+for (const largura of [390, 1280]) {
+  for (const [modo, url, temCapa] of [
+    ['new', `${base}/admin/reviews/new.html`, false],
+    ['edit', `${base}/admin/reviews/edit.html?book=fixture-book`, true]
+  ]) {
+    test(`editor teclado/scroll: ${modo} ${largura}px`, async ({ page }) => {
+      await page.setViewportSize({ width: largura, height: 800 });
+      await page.route('**/api/auth/session', rota => rota.fulfill({ status: 200, json: { authenticated: true, role: 'admin' } }));
+      await page.route('**/api/reviews?*', rota => rota.fulfill({ json: { items: [], total: 0 } }));
+      await page.route('**/api/reviews/fixture-book', rota => rota.fulfill({ json: { ...review1, image_url: 'https://fixture.invalid/cover.svg' } }));
+      await page.route('**/api/affiliate/extract', rota => rota.fulfill({ json: { status: 'verified', data: { name: 'Livro preenchido', book_author: 'Autora fixture', book_genre: 'Ficção', book_year: 2020, book_isbn: '9781234567890', price_current: 39.9, price_previous: 49.9 } } }));
+      await page.route('https://fixture.invalid/**', rota => rota.fulfill({ status: 200, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="160"><rect width="120" height="160" fill="#d88"/></svg>' }));
+      await page.goto(url);
+      await expect(page.locator('#form')).toBeVisible();
+      await expect(page.locator('#capa')).toBeVisible();
+      await expect(page.locator('#image_url')).toBeHidden();
+      if (temCapa) await expect(page.locator('#capa-limpar')).toBeVisible();
+      else await expect(page.locator('#capa-limpar')).toBeHidden();
+      await page.locator('#affiliate_url').fill('https://www.amazon.com.br/dp/B000000001?tag=livrinho-20');
+      await page.locator('#buscar').click();
+      await expect(page.locator('#busca-desfazer')).toBeVisible();
+      await expect(page.locator('#buscar')).toBeEnabled();
+      if (temCapa) await expect(page.locator('#capa-limpar')).toBeVisible();
+      else await expect(page.locator('#capa-limpar')).toBeHidden();
+      await page.locator('#review_title').fill('Resenha preenchida');
+      await page.locator('#review_body').fill('Texto de resenha fixture suficientemente longo para ser válido no formulário de teste.');
+      await page.locator('#author_name').fill('Pessoa revisora');
+      await page.locator('#book_title').fill('Livro preenchido');
+      await page.locator('#book_author').fill('Autora fixture');
+      await page.locator('#book_genre').fill('Ficção');
+      await page.locator('#book_year').fill('2020');
+      await page.locator('#book_isbn').fill('9781234567890');
+      await page.locator('#price_current').fill('39,90');
+      await page.locator('#price_previous').fill('49,90');
+      await page.locator('#estrelas [data-nota="5"]').click();
+      await expect(page.locator('#salvar')).toBeEnabled();
+      await expect(page.locator('#buscar')).toBeEnabled();
+
+      const seletores = ['#affiliate_url', '#buscar', '#busca-desfazer', '#capa-trocar', ...(temCapa ? ['#capa-limpar'] : []), ...[1,2,3,4,5].map(n => `#estrelas [data-nota="${n}"]`), '#price_current', '#price_previous', '#review_title', '#author_name', '#review_body', '#book_title', '#book_author', '#book_genre', '#book_year', '#book_isbn', '#descartar', '#salvar'];
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await page.locator('#affiliate_url').focus();
+      const assertFocoReal = async selector => {
+        await expect(page.locator(selector)).toBeFocused();
+        await expect.poll(() => page.locator(selector).evaluate(el => {
+          const r = el.getBoundingClientRect();
+          const x = Math.max(0, Math.min(innerWidth - 1, (r.left + r.right) / 2));
+          const y = Math.max(0, Math.min(innerHeight - 1, (r.top + r.bottom) / 2));
+          const hit = document.elementFromPoint(x, y);
+          return r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth && !!hit && (hit === el || el.contains(hit));
+        }), `browser-native scroll/hit-test ${selector}`).toBe(true);
+        const info = await page.evaluate(selector => {
+          const el = document.querySelector(selector), r = el.getBoundingClientRect(), s = getComputedStyle(el);
+          const l = Math.max(0, r.left), t = Math.max(0, r.top), right = Math.min(innerWidth, r.right), bottom = Math.min(innerHeight, r.bottom);
+          const hit = right > l && bottom > t ? document.elementFromPoint((l + right) / 2, (t + bottom) / 2) : null;
+          const b = document.querySelector('.barra').getBoundingClientRect();
+          const semOclusaoDaBarra = el.closest('.barra') || !(b.left < r.right && b.right > r.left && b.top < r.bottom && b.bottom > r.top);
+          const ok = s.visibility === 'visible' && s.display !== 'none' && r.width > 0 && r.height > 0 && right > l && bottom > t && hit && (hit === el || el.contains(hit)) && semOclusaoDaBarra;
+          return { ok: Boolean(ok), active: { id: document.activeElement?.id, dataset: { ...document.activeElement?.dataset } }, hit: hit ? { id: hit.id, tag: hit.tagName, className: hit.className } : null, rect: { left: r.left, right: r.right, top: r.top, bottom: r.bottom }, bar: { left: b.left, right: b.right, top: b.top, bottom: b.bottom } };
+        }, selector);
+        expect(info.ok, `foco/hit-test ${selector}: ${JSON.stringify(info)}`).toBe(true);
+      };
+      await assertFocoReal(seletores[0]);
+      for (const selector of seletores.slice(1)) {
+        await page.keyboard.press('Tab');
+        await assertFocoReal(selector);
+        if (selector === '#salvar' && process.env.LB_EVIDENCIAS) {
+          const fs = require('node:fs');
+          const path = require('node:path');
+          const destino = path.resolve(process.env.LB_EVIDENCIAS);
+          fs.mkdirSync(destino, { recursive: true });
+          await page.screenshot({ path: path.join(destino, `${modo}-${largura}-salvar-tab.png`), fullPage: false, animations: 'disabled' });
+        }
+      }
+      for (const selector of seletores.slice(0, -1).reverse()) {
+        await page.keyboard.press('Shift+Tab');
+        await assertFocoReal(selector);
+      }
+      await page.locator('.barra').evaluate(el => window.scrollTo(0, window.scrollY + el.getBoundingClientRect().top - 100));
+      await expect.poll(() => page.locator('.barra').evaluate(el => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight; })).toBe(true);
+
+      for (const campo of ['#review_body', '#book_isbn']) {
+        await page.locator(campo).focus();
+        await page.locator(campo).evaluate(el => window.scrollTo(0, window.scrollY + el.getBoundingClientRect().top - 100));
+        await expect.poll(() => page.locator(campo).evaluate(el => { const r = el.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth; })).toBe(true);
+        await assertFocoReal(campo);
+      }
+      await page.locator('#affiliate_url').focus();
+      for (const selector of ['#buscar', '#busca-desfazer', '#capa-trocar']) {
+        await page.keyboard.press('Tab');
+        await expect(page.locator(selector)).toBeFocused();
+      }
+      await assertFocoReal('#capa-trocar');
+      await page.keyboard.press('Enter');
+      await expect(page.locator('#capa-trocar')).toHaveAttribute('aria-expanded', 'true');
+      await expect(page.locator('#image_url')).toBeVisible();
+      await expect(page.locator('#image_url')).toBeFocused();
+      await assertFocoReal('#image_url');
+      await page.keyboard.press('Shift+Tab');
+      await expect(page.locator(temCapa ? '#capa-limpar' : '#capa-trocar')).toBeFocused();
+      await assertFocoReal(temCapa ? '#capa-limpar' : '#capa-trocar');
+      await page.keyboard.press('Tab');
+      await expect(page.locator('#image_url')).toBeFocused();
+      await assertFocoReal('#image_url');
+      expect(await page.locator('.barra').evaluate(el => getComputedStyle(el).position)).toBe('static');
+
+      if (process.env.LB_EVIDENCIAS) {
+        const fs = require('node:fs');
+        const path = require('node:path');
+        const destino = path.resolve(process.env.LB_EVIDENCIAS);
+        fs.mkdirSync(destino, { recursive: true });
+        await page.screenshot({ path: path.join(destino, `${modo}-${largura}.png`), fullPage: true, animations: 'disabled' });
+      }
+    });
+  }
 }
