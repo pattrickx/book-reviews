@@ -899,43 +899,56 @@
       });
     });
 
-    const auth = await loadAuthState();
-    if (auth === "anonymous") {
-      // A definição do formulário continua visível no HTML, mas sem sessão ele
-      // não pode ficar operacional: escondemos e mostramos só o estado sem login.
-      if (form) form.hidden = true;
-      show("state-unauthenticated");
-      document.documentElement.setAttribute("data-auth", "anonymous");
-      const err = el("state-unauthenticated-error");
-      if (err) err.textContent = "Sessão expirada ou inexistente. Entre com uma conta admin.";
-      location.replace(ROUTE.login + "?next=" + encodeURIComponent(location.pathname + location.search));
-      return;
-    }
-    if (auth === "forbidden") {
-      if (form) form.hidden = true;
-      show("state-forbidden");
-      const err = el("state-forbidden-error");
-      if (err) err.textContent = "Sua conta não possui o papel admin no Supabase.";
-      return;
-    }
-    if (auth === "error") {
-      if (form) form.hidden = true;
-      show("state-error");
-      const txt = el("state-error-text");
-      if (txt) txt.textContent = "Falha ao verificar a sessão. Tente novamente.";
-      return;
-    }
+    let sessionCheckPending = false;
+    async function checkSession() {
+      if (sessionCheckPending) return;
+      sessionCheckPending = true;
+      const retry = el("retry-load");
+      if (retry) retry.disabled = true;
+      try {
+        const auth = await loadAuthState();
+        if (auth === "anonymous") {
+          if (form) form.hidden = true;
+          show("state-unauthenticated");
+          document.documentElement.setAttribute("data-auth", "anonymous");
+          const err = el("state-unauthenticated-error");
+          if (err) err.textContent = "Sessão expirada ou inexistente. Entre com uma conta admin.";
+          location.replace(ROUTE.login + "?next=" + encodeURIComponent(location.pathname + location.search));
+          return;
+        }
+        if (auth === "forbidden") {
+          if (form) form.hidden = true;
+          show("state-forbidden");
+          const err = el("state-forbidden-error");
+          if (err) err.textContent = "Sua conta não possui o papel admin no Supabase.";
+          return;
+        }
+        if (auth === "error") {
+          if (form) form.hidden = true;
+          show("state-error");
+          const txt = el("state-error-text");
+          if (txt) txt.textContent = "Falha ao verificar a sessão. Tente novamente.";
+          return;
+        }
 
-    // OK: mostrar formulário e restaurar rascunho
-    if (form) form.hidden = false;
-    const restored = restoreDraft();
-    if (restored) {
-      const banner = el("draft-banner");
-      if (banner) banner.hidden = false;
-      const meta = el("draft-meta");
-      if (meta) meta.textContent = "Rascunho restaurado.";
+        if (form) form.hidden = false;
+        hide("state-error");
+        const restored = restoreDraft();
+        if (restored) {
+          const banner = el("draft-banner");
+          if (banner) banner.hidden = false;
+          const meta = el("draft-meta");
+          if (meta) meta.textContent = "Rascunho restaurado.";
+        }
+        updatePreview();
+      } finally {
+        sessionCheckPending = false;
+        if (retry) retry.disabled = false;
+      }
     }
-    updatePreview();
+    const retry = el("retry-load");
+    if (retry) retry.addEventListener("click", checkSession);
+    await checkSession();
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);

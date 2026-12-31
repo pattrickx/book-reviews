@@ -114,6 +114,34 @@ test('destinos inertes redirecionam sessão autenticada apenas para caminhos loc
   expect(mockedPaths).toContain('//evil.example');
 });
 
+test('retry de sessão 503 mantém formulário oculto enquanto aguarda e abre em 200', async ({ page }) => {
+  const sessionStatuses = [];
+  let releaseSecond;
+  const secondResponse = new Promise(resolve => { releaseSecond = resolve; });
+  await page.route('**/api/auth/session', async route => {
+    const check = sessionStatuses.length + 1;
+    sessionStatuses.push(check);
+    if (check === 1) return route.fulfill({ status: 503, json: {} });
+    await secondResponse;
+    return route.fulfill({ status: 200, json: { authenticated: true, role: 'admin' } });
+  });
+  const originalUrl = `${BASE}/admin/reviews/new.html?source=retry`;
+  await page.goto(originalUrl);
+  await expect(page.locator('#editor-form')).toBeHidden();
+  await expect(page.locator('#state-error')).toBeVisible();
+  const retry = page.locator('#retry-load');
+  await retry.click();
+  await expect(retry).toBeDisabled();
+  await expect(page.locator('#editor-form')).toBeHidden();
+  await expect.poll(() => sessionStatuses.length).toBe(2);
+  releaseSecond();
+  await expect(page.locator('#editor-form')).toBeVisible();
+  await expect(page.locator('#state-error')).toBeHidden();
+  await expect(retry).toBeEnabled();
+  expect(page.url()).toBe(originalUrl);
+  expect(sessionStatuses).toEqual([1, 2]);
+});
+
 test('503 de sessão oferece retry; login distingue 401, 429 e erro inesperado', async ({ page }) => {
   let checks = 0;
   await page.route('**/api/auth/session', route => {
