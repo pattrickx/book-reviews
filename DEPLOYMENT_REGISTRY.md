@@ -1,5 +1,57 @@
 # book-reviews — Deployment Registry
 
+## Release via GitHub Actions — 2026-12-31 UTC (t_08bc2f81)
+
+- SHA **publicado**: `d6f6a7c40fddaecdaa5dcb67300177e9b3673b37` (merge PR #24). Este PR de documentação não é a versão publicada.
+- Gates: recibo nativo positivo em t_e88c6cd2 no head d866966b99b443b8f1da7c7b3d91408e086b7852; QA t_f479c321 e Segurança t_c5ab5430 APROVADO no merge; liberação PM às 04:27 UTC.
+- Host confirmado por SSH: `instance-20260610-1814`, VPS `147.15.74.174`, ARM64; origem `/opt/book-reviews`, Host `livrinhos.shrimpdev.com`. Disco antes: 185G livres.
+- Backend: [run 52901605425](https://github.com/pattrickx/book-reviews/actions/runs/52901605425) success; imagem `book-reviews-backend:d6f6a7c40fddaecdaa5dcb67300177e9b3673b37`, ID/digest local `sha256:26b77b380e586d85c672492ff1fca42daff3c00d46a2286760465ad4cf1303f1`, StartedAt `2026-12-31T04:29:50.399772746Z`, healthy, 0 restarts.
+- Front: [run 52901742585](https://github.com/pattrickx/book-reviews/actions/runs/52901742585) success; 13/13 arquivos do manifesto iguais ao Git na origem; HTML e assets (URLs com e sem query do HTML) iguais também no domínio público, HTTP 200. `nginx.conf` conferido no disco, não publicado por HTTP.
+- Web mantido: `sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8`, StartedAt `2026-12-24T19:13:14.786140862Z`, healthy, 0 restarts. Front usa bind mount, não nova imagem nginx.
+- Verificação independente: `/health` 200 em 8000; `/api/reviews` 200 com book_author em todos os items; `/api/auth/session` 401. Na origem e público: `/`, `/login.html`, `/review.html`, `/admin/reviews/new.html` e reviews 200, sessão 401. `nginx -t` OK; zero linhas ERROR/Traceback/Exception ou severidades nginx error/crit/alert/emerg desde 04:29:50 UTC.
+- Segredos: somente presença de SESSION_SECRET/ADMIN_PASSWORD_HASH conferida; Actions usa VPS_HOST/VPS_SSH_KEY. Nenhum valor registrado, credencial/banco/DNS/rede alterado.
+- Reversão backend: container preservado `book-reviews-backend-previous-52901605425`, imagem existente `sha256:a98e3f7c5a5d1ebe9d154924c716bb9bab7bce75d1acfcd7b421d975d8745992` (SHA anterior 63a3e28178681380dc38dde1009a99dd1d765af2). Seu status health armazenado aparece unhealthy enquanto parado; não foi iniciado como teste.
+- Reversão front: `/opt/book-reviews-backup-d6f6a7c40fddaecdaa5dcb67300177e9b3673b37-52901742585`, READY v1 total=13, manifesto SHA-256 `b09e2f5dcbebf2df851c49759e4dd1bcd70cbae6af0611518ad365038a13256e`; 13 existing, inventário idêntico ao artefato, cada cópia conferida pelo hash do manifesto.
+- Rollback real não executado em site saudável; cobertura pela suíte DIND 23/23 e simulações aprovadas 52896998166/52897104201. Simulações precedentes não usaram este novo backup v1. QA pós-produção t_46395519 valida o SHA publicado, não o commit desta documentação.
+
+### Comandos de reversão (somente DevOps, em necessidade real)
+
+```bash
+gh workflow run rollback-back.yml -R pattrickx/book-reviews --ref main -f container=book-reviews-backend-previous-52901605425 -f simulate=false
+gh workflow run rollback-front.yml -R pattrickx/book-reviews --ref main -f backup=/opt/book-reviews-backup-d6f6a7c40fddaecdaa5dcb67300177e9b3673b37-52901742585 -f simulate=false
+```
+
+Aguardar conclusão do run e conferir recuperação, health, rotas e hashes. Nunca copiar à mão, alterar permissões ou usar backup legado parcial. Não repetir deploy/rollback às cegas.
+
+### Manifesto publicado
+
+Todos os hashes abaixo são SHA-256: esperado no Git = disco da origem = HTTP da origem = HTTP público, salvo nginx.conf (somente Git/disco). HTTP 200 nas URLs listadas. URLs de assets com query correspondem exatamente às referências do HTML.
+
+| Path | URL exata | SHA-256 esperado/servido |
+|---|---|---|
+| `admin/reviews/new.html` | https://livrinhos.shrimpdev.com/admin/reviews/new.html | `af9c23a245328fc21a16883fbcfb777926de47561e699ff98826bc52742a124c` |
+| `assets/admin.js` | https://livrinhos.shrimpdev.com/assets/admin.js | `ab020ee43b978df0891b371678befa3528b304241f5b3bd3acc5313b5f6ba59f` |
+| `assets/admin.js` | https://livrinhos.shrimpdev.com/assets/admin.js?ab020ee43b97 | `ab020ee43b978df0891b371678befa3528b304241f5b3bd3acc5313b5f6ba59f` |
+| `assets/app.js` | https://livrinhos.shrimpdev.com/assets/app.js | `816d4fc1999b31ef5d614e04ab920e5e48588db65afb4cee12f8dbc75d1c71a5` |
+| `assets/app.js` | https://livrinhos.shrimpdev.com/assets/app.js?816d4fc1999b | `816d4fc1999b31ef5d614e04ab920e5e48588db65afb4cee12f8dbc75d1c71a5` |
+| `assets/data.js` | https://livrinhos.shrimpdev.com/assets/data.js | `56b4dc0787be1582163f96181f552ea956470a6bd8a080f7871602c7d16c3eb5` |
+| `assets/data.js` | https://livrinhos.shrimpdev.com/assets/data.js?56b4dc0787be | `56b4dc0787be1582163f96181f552ea956470a6bd8a080f7871602c7d16c3eb5` |
+| `assets/favicon.svg` | https://livrinhos.shrimpdev.com/assets/favicon.svg | `30f0337ea1634912bcb58df62101fc71bb422fb75dcee8edba385cc03ac848b0` |
+| `assets/favicon.svg` | https://livrinhos.shrimpdev.com/assets/favicon.svg?30f0337ea163 | `30f0337ea1634912bcb58df62101fc71bb422fb75dcee8edba385cc03ac848b0` |
+| `assets/og-default.png` | https://livrinhos.shrimpdev.com/assets/og-default.png | `b9fdda9968656d37d07545a293616284a90ee1ac701288cccaf560fb7d558f7f` |
+| `assets/review-meta.js` | https://livrinhos.shrimpdev.com/assets/review-meta.js | `69cc78c99eb08c4d96233315fd0c0d68f934a150e3626987057d027a3bfab741` |
+| `assets/review-meta.js` | https://livrinhos.shrimpdev.com/assets/review-meta.js?69cc78c99eb0 | `69cc78c99eb08c4d96233315fd0c0d68f934a150e3626987057d027a3bfab741` |
+| `assets/seo.js` | https://livrinhos.shrimpdev.com/assets/seo.js | `1bb4662168c593ec949aad3b6ea37a3aaab16bd21537534b2134d2eaf7b0b9ce` |
+| `assets/seo.js` | https://livrinhos.shrimpdev.com/assets/seo.js?1bb4662168c5 | `1bb4662168c593ec949aad3b6ea37a3aaab16bd21537534b2134d2eaf7b0b9ce` |
+| `assets/style.css` | https://livrinhos.shrimpdev.com/assets/style.css | `26ff5a1e37c769750abdeb3960527323db7212fc8167f68c87c7b8c615e6c320` |
+| `assets/style.css` | https://livrinhos.shrimpdev.com/assets/style.css?26ff5a1e37c7 | `26ff5a1e37c769750abdeb3960527323db7212fc8167f68c87c7b8c615e6c320` |
+| `index.html` | https://livrinhos.shrimpdev.com/ | `6f3758118aa061262c704c74161eadd152c1479372af7a9b745cfb0a13248503` |
+| `login.html` | https://livrinhos.shrimpdev.com/login.html | `8d4899dd4fd313bf3356b6c1dbd4ad7e65231bcedc130b28b2509fa6efcb4f79` |
+| `nginx.conf` | não servido (configuração) | `4d56c4314b2b934a4992030e79dea2424ef259d617e3b7713daf538f00a1e853` |
+| `review.html` | https://livrinhos.shrimpdev.com/review.html | `455c953c82817f9d1b259154f33f137911e85c1481e4339e63ce87ff67224735` |
+
+## Histórico anterior (não representa o estado atual)
+
 ## SEO indexável em produção (2026-12-28, t_fe88fd7b — decisão Patrick)
 - **Commit:** `eb7f7dc` (repo `/home/hermes/projects`, pathspec `shrimpdev/book-reviews/`: robots.txt, sitemap.xml, nginx.conf, docker-entrypoint.sh, ci_smoke.sh).
 - **O que subiu:** VPS 147.15.74.174, `/opt/book-reviews/` — `nginx.conf`, `robots.txt`, `sitemap.xml`, `docker-entrypoint.sh`, `ci_smoke.sh` (scp), depois `docker exec book-reviews-web nginx -s reload` (container web = bind mount do diretório; sem rebuild de imagem).
