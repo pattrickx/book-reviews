@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+set -u
+# Isolated synthetic read error: preserve matching output but fail enumeration.
+marker=/tmp/harness/fail-backup-enumeration
+if [[ -f "$marker" && ( "$PWD" == /opt/book-reviews-backup-*/files || "${1:-}" == /opt/book-reviews-backup-*/files || "$PWD" == /opt/book-reviews-release-backup-*/files || "${1:-}" == /opt/book-reviews-release-backup-*/files ) ]]; then
+  countfile=/tmp/harness/enumeration-count
+  n=0; [[ ! -f "$countfile" ]] || read -r n < "$countfile"
+  n=$((n+1)); printf '%s\n' "$n" > "$countfile"
+  wanted=$(< "$marker")
+  if [[ "$n" == "$wanted" ]]; then
+    /usr/bin/find "$@" || exit $?
+    echo 'injected backup enumeration read error (matching partial inventory)' >&2
+    exit 1
+  fi
+fi
+exec /usr/bin/find "$@"
