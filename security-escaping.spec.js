@@ -4,6 +4,7 @@ const BASE = process.env.LB_BASE || 'http://127.0.0.1:4173';
 const XSS = '<img src=x onerror="window.__xss=1">';
 const AMZ = 'https://www.amazon.com.br/dp/X?tag=livrinho-20';
 const PAYLOAD = AMZ + '"><img src=x onerror="window.__xss=1">';
+const SENTINEL = '<span data-sec-escape-sentinel>&lt;livrinho &amp; &quot;aspas&quot;&gt;</span>';
 
 async function guard(page) {
   const dialogs = [];
@@ -11,7 +12,13 @@ async function guard(page) {
   await page.addInitScript(() => { window.__xss = undefined; });
   page.on('dialog', d => { dialogs.push(d.message()); d.dismiss(); });
   page.on('pageerror', e => errors.push(String(e)));
-  await page.route('https://**/*', route => route.abort());
+  // Capa sintética e local ao browser: sem rede externa nem race de onerror.
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lJ8AAAAASUVORK5CYII=', 'base64');
+  await page.route('https://**/*', route => {
+    if (/\.(?:png|jpe?g|webp|gif)(?:[?#]|$)/i.test(route.request().url()))
+      return route.fulfill({ status: 200, contentType: 'image/png', body: png });
+    return route.abort();
+  });
   await page.route('http://**/*', route => {
     if (new URL(route.request().url()).origin !== new URL(BASE).origin) return route.abort();
     return route.continue();
@@ -110,39 +117,41 @@ test('editor do app.js trata extração e rascunho como texto', async ({ page })
   await done();
 });
 
-test('admin escapa extração verificada e falha, e filtra scheme', async ({ page }) => {
+test('admin preserva texto e URL literal, filtra scheme e ignora href da API', async ({ page }) => {
   const done = await guard(page); await loginAsAdmin(page);
-  const evil = '<img src=x onerror="window.__xss=1">';
-  await mockExtract(page, { status:'verified', asin:evil, product:{ asin:evil, name:evil, image_url:evil, affiliate_url:'javascript:alert(1)', current_price:39, previous_price:49 } });
+  const marker = SENTINEL;
+  const imageUrl = `https://example.test/cover.jpg?edition="quoted"&marker=${encodeURIComponent(marker)}`;
+  const apiLink = 'https://example.test/book?ref="quoted"&source=api';
+  await mockExtract(page, { status:'verified', asin:'ABCD123456', product:{ asin:'ABCD123456', name:marker, image_url:imageUrl, affiliate_url:apiLink, current_price:39, previous_price:49 } });
   await page.goto(BASE + '/admin/reviews/new.html');
-  await page.locator('#affiliate-link').fill('https://www.amazon.com.br/dp/X?tag=t'); await page.locator('#fetch-book').click();
-  await expect(page.locator('#fetched-book-card')).toContainText(evil);
-  expect(await page.locator('#fetched-book-card img')).toHaveCount(1);
-  expect(await page.locator('#fetched-book-card a')).toHaveCount(0);
-  expect(await page.locator('#preview a')).toHaveCount(0);
-  expect(await page.locator('#fetched-book-card img').getAttribute('alt')).toBe('Capa de ' + evil);
-  const failedContext = await page.context().browser().newContext(); const failedPage = await failedContext.newPage();
-  const doneFailed = await guard(failedPage); await loginAsAdmin(failedPage);
-  await mockExtract(failedPage, { status:'failed', reason:evil });
+  await page.locator('#affiliate_url').fill('https://www.amazon.com.br/dp/ABCD123456?tag=t');
+  await page.locator('#buscar').click();
+  await expect(page.locator('#book_title')).toHaveValue(marker);
+  await expect(page.locator('#capa img')).toHaveAttribute('alt', 'Capa de ' + marker);
+  const cover = page.locator('#capa img');
+  await expect(cover).toHaveAttribute('src', imageUrl);
+  await expect(cover).toHaveCount(1);
+  expect((await cover.evaluate(img => [...img.attributes].map(attr => attr.name))).sort()).toEqual(['alt', 'src']);
+  await expect(page.locator('#capa a, #preview a')).toHaveCount(0);
+  await expect(page.locator('[data-sec-escape-sentinel]')).toHaveCount(0);
+  await mockExtract(page, { status:'verified', product:{ asin:'ABCD123456', name:'Livro com capa inválida', image_url:'javascript:alert(1)', affiliate_url:apiLink } });
+  await page.locator('#buscar').click();
+  await expect(page.locator('#capa img')).toHaveCount(0);
+  await done();
+});
+
+test('admin exibe razão de falha como texto inerte', async ({ page, context }) => {
+  const failedPage = await context.newPage();
+  const done = await guard(failedPage);
+  await loginAsAdmin(failedPage);
+  await mockExtract(failedPage, { status:'failed', reason:SENTINEL });
   await failedPage.goto(BASE + '/admin/reviews/new.html');
-  await failedPage.locator('#affiliate-link').fill('https://www.amazon.com.br/dp/X?tag=t');
-  await failedPage.locator('#fetch-book').click();
-  await expect(failedPage.locator('#fetched-book-card')).toContainText(evil);
-  expect(await failedPage.locator('#fetched-book-card img')).toHaveCount(0);
-  expect(await failedPage.locator('#fetched-book-card [onerror]')).toHaveCount(0);
-  await doneFailed(); await failedContext.close();
-  await mockExtract(page, { status:'verified', product:{ name:'Livro', asin:'ABCD123456', image_url:'https://example.test/x.jpg', affiliate_url:'https://www.amazon.com.br/dp/X?tag=livrinho-20&a=1&b=2', current_price:39 } });
-  await page.locator('#fetch-book').click();
-  await expect(page.locator('#fetched-book-card a')).toHaveAttribute('href','https://www.amazon.com.br/dp/X?tag=livrinho-20&a=1&b=2');
-  await expect(page.locator('#preview a')).toHaveAttribute('href','https://www.amazon.com.br/dp/X?tag=livrinho-20&a=1&b=2');
-  await mockExtract(page, { status:'verified', product:{ name:'Livro aspas', asin:'ABCD123456', image_url:'https://example.test/c.jpg" onload="window.__xss=1', affiliate_url:PAYLOAD, current_price:39 } });
-  await page.locator('#fetch-book').click();
-  await expect(page.locator('#fetched-book-card a')).toHaveAttribute('href', PAYLOAD);
-  await expect(page.locator('#preview a')).toHaveAttribute('href', PAYLOAD);
-  await expect(page.locator('#fetched-book-card img')).toHaveCount(1);
-  await expect(page.locator('#preview img')).toHaveCount(1);
-  await expect(page.locator('#fetched-book-card [onload], #preview [onload]')).toHaveCount(0);
-  await expect(page.locator('#fetched-book-card img')).toHaveAttribute('src', 'https://example.test/c.jpg" onload="window.__xss=1');
+  await failedPage.locator('#affiliate_url').fill('https://www.amazon.com.br/dp/ABCD123456?tag=t');
+  await failedPage.locator('#buscar').click();
+  await expect(failedPage.locator('#busca-situacao')).toBeVisible();
+  await expect(failedPage.locator('#busca-situacao')).toContainText(SENTINEL);
+  await expect(failedPage.locator('[data-sec-escape-sentinel]')).toHaveCount(0);
+  await expect(failedPage.locator('#capa img')).toHaveCount(0);
   await done();
 });
 
@@ -159,7 +168,7 @@ for (const path of ['/index.html', '/review.html?book=x']) {
     if (path.startsWith('/index')) {
       await expect(page.locator('#recent-grid .book-card')).toHaveCount(3);
       await expect(page.locator('#recent-grid')).toContainText(evil);
-      await expect(page.locator('#recent-grid .book-card').filter({hasText:'Livro aspas'})).toHaveAttribute('href', PAYLOAD);
+      await expect(page.locator('#recent-grid .book-card').filter({hasText:'Livro aspas'})).toHaveAttribute('href', '/review.html?book=quoted');
       expect(await page.locator('#recent-grid img:not(.cover)').count()).toBe(0);
       const srcs = await page.locator('#recent-grid img.cover').evaluateAll(els => els.map(e => e.getAttribute('src'))); expect(srcs).toEqual([review.image_url, review.image_url, review.image_url]);
       expect(await page.locator('#recent-grid .book-card').filter({hasText:'Livro aspas'}).locator('img:not(.cover)').count()).toBe(0);
@@ -172,7 +181,7 @@ for (const path of ['/index.html', '/review.html?book=x']) {
       await expect(page.locator('[onload]')).toHaveCount(0);
       await expect(page.locator('[data-book-cover] img.cover')).toHaveAttribute('src', review.image_url);
       await expect(page.locator('[data-sidebar]')).toContainText('Outro livro');
-      await expect(page.locator('[data-sidebar] .mini-book').filter({hasText:'Livro aspas'})).toHaveAttribute('href', PAYLOAD);
+      await expect(page.locator('[data-sidebar] .mini-book').filter({hasText:'Livro aspas'})).toHaveAttribute('href', '/review.html?book=quoted');
       expect(await page.locator('[data-sidebar] .mini-book img:not(.cover)').count()).toBe(0);
       await expect(page.locator('[data-cta-row]')).toBeHidden();
       await expect(page.locator('a[data-cta][href], a[data-affiliate][href]')).toHaveCount(0);

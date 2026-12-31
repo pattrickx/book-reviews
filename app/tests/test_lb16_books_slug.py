@@ -86,7 +86,10 @@ def test_verified_extract_writes_books_row(monkeypatch, books):
     assert len(books) == 1
     row = books[0]
     assert row["asin"] == ASIN and row["extraction_status"] == "verified"
-    assert row["price_current"] == r.json()["product"]["current_price"]
+    from datetime import datetime
+    timestamp = datetime.fromisoformat(row["extracted_at"])
+    assert timestamp.tzinfo is not None and timestamp.utcoffset().total_seconds() == 0
+    assert "price_current" not in row
 
 
 def test_repeated_verified_extract_is_idempotent(monkeypatch, books):

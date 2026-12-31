@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Quicksand:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/assets/style.css?26ff5a1e37c7">
+  <link rel="stylesheet" href="/assets/style.css?3b354df1d11e">
 </head>
 <body class="login-body">
   <main class="login-wrap">
@@ -23,23 +23,23 @@
         Livrinho
       </a>
       <h1>Entrar para escrever reviews</h1>
-      <p class="panel-sub">Área restrita ao autor do blog. Peça as credenciais reais à equipe antes de publicar.</p>
+      <p class="panel-sub">Entre para escrever e editar reviews.</p>
 
-      <form id="login-form" class="login-form" autocomplete="off">
+      <p id="login-status" class="field-hint" role="status" aria-live="polite">Verificando sua sessão…</p>
+      <button class="btn btn-ghost btn-sm" type="button" id="login-retry" hidden>Tentar de novo</button>
+
+      <form id="login-form" class="login-form" autocomplete="off" hidden>
         <div class="field full">
           <label for="login-pass">Senha</label>
           <input type="password" id="login-pass" name="password" autocomplete="current-password" required>
         </div>
-        <button class="btn btn-primary" type="submit" id="login-submit">Entrar</button>
-        <p class="field-hint" id="login-error" role="alert" style="display:none;color:#b3425a;font-weight:700;"></p>
+        <button class="btn btn-primary" type="submit" id="login-submit" disabled>Entrar</button>
+        <p class="field-hint" id="login-error" role="alert" hidden style="color:#b3425a;font-weight:700;"></p>
       </form>
-
-      <div class="note-box">
-        A autenticação é realizada pelo servidor em <code>POST /api/auth/login</code>. Não há credencial administrativa neste front-end.
-      </div>
     </div>
   </main>
 
-  <script src="/assets/app.js?816d4fc1999b"></script>
+  <script src="/assets/comum.js?21bded27754b"></script>
+  <script src="/assets/app.js?aa6d82b1e30d"></script>
 </body>
 </html>

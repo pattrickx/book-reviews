@@ -55,7 +55,7 @@ test.describe('Autenticação / next (admin.js)', () => {
       await page.fill('#login-pass', 'valor-ficticio');
       await page.click('#login-submit');
       await expect(page).toHaveURL(BASE + '/admin/reviews/new.html');
-      await expect(page.locator('#review-form')).toBeVisible();
+      await expect(page.locator('#form')).toBeVisible();
       expect(evilAttempts).toBe(0);
     });
   }

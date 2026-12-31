@@ -35,6 +35,7 @@ def _link_error(link):
     "javascript:x?tag=1",
     "https://evil.example/?tag=1",
     "https://amazon.com.br.evil.example/dp/6525922518?tag=x-20",
+    "https://smile.amazon.com.br/dp/6525922518?tag=usuario-20",
     "https://evil.example/amazon.com.br/dp/6525922518?tag=x-20",
     "https://amzn.to/abc?tag=x-20",
     "http://evil.example/?tag=1",
@@ -46,7 +47,6 @@ def test_api_recusa_host_fora_da_amazon(link):
 @pytest.mark.parametrize("link", [
     "https://www.amazon.com.br/dp/6525922518?tag=usuario-20",
     "https://amazon.com.br/gp/product/6555981881/ref=x?tag=usuario-21",
-    "https://smile.amazon.com.br/dp/6525922518?tag=usuario-20",
 ])
 def test_api_aceita_amazon_br_com_tag(link):
     assert _link_error(link) is None

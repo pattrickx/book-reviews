@@ -40,16 +40,18 @@ test('editor cover preview at 360px', async ({page}, testInfo) => {
   await page.setViewportSize({width:360,height:800});
   await page.route('**/api/affiliate/extract', route => route.fulfill({
     contentType:'application/json',
-    body: JSON.stringify({status:'verified',asin:'TESTCOVER',product:{asin:'TESTCOVER',name:'Livro Editor Responsivo',image_url:'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="600" height="900"%3E%3Crect width="600" height="900" fill="%23f2a7b8"/%3E%3Ctext x="300" y="450" text-anchor="middle" font-size="48" fill="%235a3942"%3ECAPA%3C/text%3E%3C/svg%3E',current_price:39.9,previous_price:49.9,discount_pct:20,affiliate_url:'https://www.amazon.com.br/dp/teste?tag=livrinho-20'}})
+    body: JSON.stringify({status:'verified',asin:'B000000001',product:{asin:'B000000001',name:'Livro Editor Responsivo',image_url:'https://images.example.test/capa.jpg',current_price:39.9,previous_price:49.9,book_author:'Autora do Livro',book_year:2020,book_isbn:'9788535911111',book_genre:'Ficção'}})
   }));
+  await page.route('https://images.example.test/capa.jpg', route => route.fulfill({status:200,contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="120" height="180"><rect width="120" height="180" fill="purple"/></svg>'}));
   await page.goto(BASE + '/admin/reviews/new.html');
-  await page.fill('#affiliate-link','https://www.amazon.com.br/dp/teste?tag=livrinho-20');
-  await page.click('#fetch-book');
-  await expect(page.locator('#preview .cover-wrap img')).toBeVisible();
-  await expect(page.locator('#preview .cover-wrap')).not.toHaveClass(/img-erro/);
+  await expect(page.locator('#form')).toBeVisible();
+  await page.fill('#affiliate_url','https://www.amazon.com.br/dp/B000000001?tag=livrinho-20');
+  await page.click('#buscar');
+  await expect(page.locator('#capa img')).toBeVisible();
+  await expect(page.locator('#capa')).not.toHaveClass(/img-erro/);
   const metrics = await page.evaluate(() => {
-    const cover = document.querySelector('#preview .cover-wrap');
-    const img = document.querySelector('#preview .cover-wrap img');
+    const cover = document.querySelector('#capa');
+    const img = document.querySelector('#capa img');
     return {
       documentScrollWidth: document.documentElement.scrollWidth,
       viewportWidth: document.documentElement.clientWidth,

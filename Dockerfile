@@ -18,7 +18,7 @@ COPY login.html /usr/share/nginx/html/
 COPY assets/ /usr/share/nginx/html/assets/
 COPY admin/ /usr/share/nginx/html/admin/
 COPY robots.txt /usr/share/nginx/html/robots.txt
-COPY sitemap.xml /usr/share/nginx/html/sitemap.xml
+COPY assets/sitemap.xml /usr/share/nginx/html/sitemap.xml
 # sitemap-book-reviews.xml NÃO é copiado para a imagem: fica só no repositório
 # como caminho de restauro (domínio removido por decisão do Patrick).
 COPY SPEC-MVP.md /usr/share/nginx/html/SPEC-MVP.md

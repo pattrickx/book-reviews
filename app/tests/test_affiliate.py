@@ -138,6 +138,78 @@ def test_buybox_json_fallback_when_no_price_selector_matches():
     assert scraper.parse_product_page(html)["current_price"] == 38.99
 
 
+@pytest.mark.parametrize("host", ["m.media-amazon.com", "images-na.ssl-images-amazon.com"])
+@pytest.mark.parametrize("port", ["", ":443"])
+def test_cover_accepts_only_exact_https_image_hosts(host, port):
+    url = f"https://{host}{port}/images/I/cover._SY342_.jpg"
+    html = f'<html><body><img id="landingImage" src="{url}"></body></html>'
+    assert scraper._imagem(scraper.BeautifulSoup(html, "lxml")) == f"https://{host}{port}/images/I/cover.jpg"
+
+
+@pytest.mark.parametrize("url", [
+    "http://m.media-amazon.com/images/I/a.jpg",
+    "https://evilm.media-amazon.com/images/I/a.jpg",
+    "https://m.media-amazon.com.evil.test/images/I/a.jpg",
+    "https://user@m.media-amazon.com/images/I/a.jpg",
+    "https://@m.media-amazon.com/images/I/a.jpg",
+    "https://m.media-amazon.com:444/images/I/a.jpg",
+    "https://m.media-amazon.com:/images/I/a.jpg",
+    "https://m.media-amazon.com:notaport/images/I/a.jpg",
+    " https://m.media-amazon.com/images/I/a.jpg",
+    "https://m.media-amazon.com\\\\@evil.test/a.jpg",
+])
+def test_invalid_cover_candidates_are_discarded(url):
+    html = f'<html><body><img id="landingImage" src="{url}"></body></html>'
+    assert scraper._imagem(scraper.BeautifulSoup(html, "lxml")) == ""
+
+
+def test_invalid_primary_uses_valid_dynamic_then_ignores_larger_invalid_candidate():
+    html = '''<html><body><img id="landingImage" src="http://bad.test/a.jpg"
+      data-a-dynamic-image='{"https://m.media-amazon.com/images/I/small.jpg":[100,100],
+      "https://evil.test/images/I/huge.jpg":[999,999]}'></body></html>'''
+    assert scraper._imagem(scraper.BeautifulSoup(html, "lxml")) == "https://m.media-amazon.com/images/I/small.jpg"
+
+
+def test_invalid_cover_falls_back_to_valid_og_image_and_metadata_survive():
+    html = '''<html><head><meta property="og:image" content="https://images-na.ssl-images-amazon.com/images/I/og._SX1_.jpg"></head><body>
+    <span id="productTitle">Livro</span><div id="corePrice_feature_div"><span class="a-price"><span class="a-offscreen">R$ 38,99</span></span></div>
+    <span class="basisPrice"><span class="a-offscreen">R$ 46,90</span></span><img id="landingImage" src="https://wrong.test/a.jpg">
+    <div id="detailBullets_feature_div"><li>ISBN-13: 9781234567897</li></div>
+    </body></html>'''
+    result = scraper.parse_product_page(html)
+    assert result["image_url"] == "https://images-na.ssl-images-amazon.com/images/I/og.jpg"
+    assert (result["current_price"], result["previous_price"], result["discount_pct"]) == (38.99, 46.9, 16.9)
+    assert result["name"] == "Livro" and result["book_isbn"] == "9781234567897"
+
+
+@pytest.mark.parametrize("cover", ["<img id='landingImage' src='https://invalid.example/cover.jpg'>", ""])
+def test_service_verifies_product_when_cover_is_invalid_or_missing(cover):
+    html = f'''<html><body><span id="productTitle">Livro verificado</span>
+    <div id="corePrice_feature_div"><span class="a-price"><span class="a-offscreen">R$ 38,99</span></span></div>
+    <span class="basisPrice"><span class="a-offscreen">R$ 46,90</span></span>
+    <div id="detailBullets_feature_div"><li>ISBN-13: 9781234567897</li></div>{cover}</body></html>'''
+    calls, sleeps = [], []
+    result = service.extract_from_link(
+        f"https://www.amazon.com.br/dp/{FRIEREN}?tag={TAG_A}",
+        fetch=lambda url, *, timeout: calls.append((url, timeout)) or html,
+        sleep=sleeps.append,
+        rng=random.Random(1),
+    )
+    assert result.status == "verified"
+    assert result.product["image_url"] == ""
+    assert result.product["name"] == "Livro verificado"
+    assert result.product["book_isbn"] == "9781234567897"
+    assert (result.product["current_price"], result.product["previous_price"], result.product["discount_pct"]) == (38.99, 46.9, 16.9)
+    assert calls == [(f"https://www.amazon.com.br/dp/{FRIEREN}", scraper.REQUEST_TIMEOUT_S)]
+    assert sleeps[-1] == 1.5
+
+
+def test_invalid_primary_and_og_yield_empty_image():
+    html = '''<html><body><img id="landingImage" src="https://wrong.test/a.jpg"></body>
+    <head><meta property="og:image" content="https://m.media-amazon.com.evil.test/a.jpg"></head></html>'''
+    assert scraper._imagem(scraper.BeautifulSoup(html, "lxml")) == ""
+
+
 # ── serviço: fluxo completo com fetch e pausa falsos ────────────────
 def test_verified_flow_fetches_only_clean_url_and_keeps_tag_out_of_scrape():
     calls, sleeps = [], []

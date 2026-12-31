@@ -35,6 +35,9 @@ class Table:
         self.calls.append(list(vals))
         return Table([r for r in self.rows if r.get(col) in vals], self.calls, self.fail)
 
+    def order(self, *a, **k):
+        return self
+
     def range(self, start, end):
         return Table(self.rows[start:end + 1], self.calls, self.fail)
 

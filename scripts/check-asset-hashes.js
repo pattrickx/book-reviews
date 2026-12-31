@@ -6,7 +6,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 
 const root = path.resolve(process.argv[2] || path.join(__dirname, '..'));
-const pages = ['index.html', 'review.html', 'login.html', 'admin/reviews/new.html'];
+const pages = ['index.html', 'review.html', 'login.html', 'reviews.html', 'admin/reviews/new.html', 'admin/reviews/edit.html'];
 const problems = [];
 let references = 0;
 

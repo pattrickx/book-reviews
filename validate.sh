@@ -90,7 +90,7 @@ echo
 echo "4. Page Load Checks"
 check "Home page (/) loads" "curl -s -f $TARGET/ | grep -q 'Livrinho'"
 check "Review page loads" "curl -s -f '$TARGET/review.html?book=the-girls' | grep -q 'The Girls'"
-check "Admin review page loads" "curl -s -f $TARGET/admin/reviews/new.html | grep -q 'Novo review'"
+check "Admin review page loads" "curl -s -f $TARGET/admin/reviews/new.html | grep -q 'Escrever review'"
 check "Login page loads" "curl -s -f $TARGET/login.html | grep -q 'Entrar'"
 echo
 
@@ -98,7 +98,7 @@ echo
 echo "5. Static Assets"
 check "app.js loads" "curl -s -f $TARGET/assets/app.js | grep -q 'Livrinho'"
 check "style.css loads" "curl -s -f $TARGET/assets/style.css | grep -q 'rosinha'"
-check "data.js loads" "curl -s -f $TARGET/assets/data.js | grep -q 'BOOKS'"
+check "review-meta.js loads" "curl -s -f $TARGET/assets/review-meta.js | grep -q 'LivrinhoMeta'"
 echo
 
 # 6. SSL/TLS Certificate Validation
@@ -123,7 +123,7 @@ echo "8. Content Validation"
 check "Home page has carousel" "curl -s -f $TARGET/ | grep -q 'carousel-slides'"
 check "Home page has recent books grid" "curl -s -f $TARGET/ | grep -q 'recent-grid'"
 check "Review page has affiliate links with rel=sponsored" "curl -s -f '$TARGET/review.html?book=the-girls' | grep -q 'rel=\"sponsored nofollow noopener\"'"
-check "Admin review page has form fields" "curl -s -f $TARGET/admin/reviews/new.html | grep -q 'affiliate-link'"
+check "Admin review page has form fields" "curl -s -f $TARGET/admin/reviews/new.html | grep -q 'data-modo=\"novo\"'"
 check "Login page has form" "curl -s -f $TARGET/login.html | grep -q 'login-form'"
 echo
 

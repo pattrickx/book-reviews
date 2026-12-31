@@ -71,6 +71,9 @@ class FakeTable:
     def _match(self):
         return [r for r in self.rows if all(r.get(c) == v for c, v in self._filters)]
 
+    def order(self, *a, **k):
+        return self
+
     def range(self, start, end):
         """Define range for next execute call (inclusive, 0-indexed)."""
         self._range = (start, end)

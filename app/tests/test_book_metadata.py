@@ -62,12 +62,14 @@ class Books:
 
 
 def test_reextraction_without_metadata_keeps_saved_values(monkeypatch):
-    books = Books([{"asin": ASIN, "book_author": "Manual", "book_genre": "Terror"}])
+    books = Books([{"asin": ASIN, "book_author": "Manual", "book_genre": "Terror",
+                    "book_isbn": "ISBN salvo", "book_year": 1999}])
     monkeypatch.setattr(books_store, "get_books_table", lambda: books)
-    books_store.upsert_verified_book({"asin": ASIN, "name": "X", "book_author": None, "book_isbn": "9786555981889"})
+    books_store.upsert_verified_book({"asin": ASIN, "name": "X", "book_author": None,
+                                      "book_isbn": "ISBN extraído"})
     row = books.rows[ASIN]
-    assert (row["book_author"], row["book_genre"], row["book_isbn"]) == ("Manual", "Terror", "9786555981889")
-    assert "book_year" not in row
+    assert (row["book_author"], row["book_genre"], row["book_isbn"], row["book_year"]) == \
+        ("Manual", "Terror", "ISBN salvo", 1999)
 
 
 class Reviews(Table):

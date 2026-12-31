@@ -2,7 +2,18 @@
 import re
 from typing import List, Optional
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, HttpUrl, TypeAdapter, ValidationError, ValidationInfo, field_validator, model_validator
+
+
+_HTTP_URL_ADAPTER = TypeAdapter(HttpUrl)
+
+
+def _image_url_authority(url: str) -> str:
+    """Retorna a autoridade da URL HTTPS sem caminho, query ou fragmento."""
+    if not url.startswith("https://"):
+        return ""
+    authority_and_rest = url[len("https://"):]
+    return authority_and_rest.split("/", 1)[0].split("?", 1)[0].split("#", 1)[0]
 
 
 class BookMetadata(BaseModel):
@@ -31,17 +42,23 @@ class ReviewBase(BaseModel):
         return v
 
 
-class ReviewCreate(ReviewBase, BookMetadata):
+class BookInput(BookMetadata):
     book_author: Optional[str] = Field(None, max_length=300)
     book_year: Optional[int] = Field(None, ge=1450, le=2100)
     book_isbn: Optional[str] = Field(None, max_length=20)
     book_genre: Optional[str] = Field(None, max_length=100)
     image_url: Optional[str] = Field(None, max_length=2048)  # capa por URL https (sem upload)
+    price_current: Optional[float] = Field(None, ge=0, le=99999999.99)
+    price_previous: Optional[float] = Field(None, ge=0, le=99999999.99)
 
     @field_validator("book_author", "book_year", "book_isbn", "book_genre", "image_url", mode="before")
     @classmethod
-    def blank_is_null(cls, v):
+    def blank_is_null(cls, v, info: ValidationInfo):
         if isinstance(v, str):
+            if v.strip() == "":
+                return None
+            if info.field_name == "image_url":
+                return v
             v = v.strip()
         return None if v == "" else v
 
@@ -58,22 +75,62 @@ class ReviewCreate(ReviewBase, BookMetadata):
     @field_validator("image_url")
     @classmethod
     def image_url_https(cls, v: Optional[str]) -> Optional[str]:
-        if v is not None and not v.startswith("https://"):
-            raise ValueError("image_url deve começar com https://")
+        if v is None:
+            return None
+        authority = _image_url_authority(v)
+        if (
+            any(ord(char) < 32 or ord(char) == 127 for char in v)
+            or any(char.isspace() for char in v)
+            or "\\" in v
+        ):
+            raise ValueError("image_url inválida")
+        if not authority or authority.endswith(":") or "@" in authority:
+            raise ValueError("image_url inválida")
+        try:
+            parsed = _HTTP_URL_ADAPTER.validate_python(v)
+        except ValidationError:
+            raise ValueError("image_url inválida") from None
+        if parsed.scheme != "https" or not parsed.host:
+            raise ValueError("image_url inválida")
         return v
 
-    @field_validator("affiliate_url")
-    @classmethod
-    def affiliate_url_must_be_purchase_link(cls, v: Optional[str]) -> Optional[str]:
-        # LB-13: CTA é sempre o link completo com a tag do usuário; URL limpa é recusada.
-        if v is None or v.strip() == "":
-            return None
-        from affiliate.links import LinkError, purchase_link
+def validate_affiliate_url(v: Optional[str]) -> Optional[str]:
+    # LB-13: CTA é sempre o link completo com a tag do usuário; URL limpa é recusada.
+    if v is None or v.strip() == "":
+        return None
+    from affiliate.links import LinkError, purchase_link
 
-        try:
-            return purchase_link(v)
-        except LinkError as erro:
-            raise ValueError(str(erro)) from None
+    try:
+        return purchase_link(v)
+    except LinkError as erro:
+        raise ValueError(str(erro)) from None
+
+
+class ReviewCreate(ReviewBase, BookInput):
+    author_name: Optional[str] = Field(None, max_length=120)
+    publish: bool = False
+
+    _affiliate_url = field_validator("affiliate_url")(validate_affiliate_url)
+
+
+class ReviewUpdate(BookInput):
+    book_title: Optional[str] = Field(None, min_length=1, max_length=200)
+    review_title: Optional[str] = Field(None, min_length=1, max_length=200)
+    review_body: Optional[str] = Field(None, max_length=20000)
+    reviewer_rating: Optional[int] = Field(None, ge=1, le=5)
+    affiliate_url: Optional[str] = Field(None, max_length=2048)
+    author_name: Optional[str] = Field(None, max_length=120)
+
+    model_config = {"extra": "forbid"}
+
+    _affiliate_url = field_validator("affiliate_url")(validate_affiliate_url)
+
+    @model_validator(mode="after")
+    def reject_null_for_required_fields(self):
+        for field in ("book_title", "review_title", "review_body", "reviewer_rating", "affiliate_url"):
+            if field in self.model_fields_set and getattr(self, field) is None:
+                raise ValueError(f"{field} não pode ser null")
+        return self
 
 
 class Review(ReviewBase, BookMetadata):

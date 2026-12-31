@@ -54,6 +54,7 @@ def remote_scripts(script):
 
 
 class FakeTable:
+    def order(self, *args, **kwargs): return self
     def select(self, *args, **kwargs): return self
     def eq(self, col, val): return self
     def range(self, *args): return self

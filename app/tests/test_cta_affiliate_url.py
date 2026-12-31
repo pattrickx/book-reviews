@@ -45,6 +45,48 @@ def _no_clean_url(text: str) -> bool:
     return CLEAN_RE.search(text) is None
 
 
+# ── validação defensiva de origem ──────────────────────────────────────────────
+@pytest.mark.parametrize("host", ["amazon.com.br", "www.amazon.com.br"])
+def test_origens_amazon_exatas_sao_aceitas(host):
+    url = f"https://{host}/dp/{FRIEREN}?tag={TAG_A}"
+    assert links.is_purchase_link(url)
+    assert links.normalize_amazon_link(url).asin == FRIEREN
+
+
+def test_origem_amazon_com_porta_443_explicita_e_aceita():
+    url = f"https://www.amazon.com.br:443/dp/{FRIEREN}?tag={TAG_A}"
+    assert links.is_purchase_link(url)
+    assert links.normalize_amazon_link(url).asin == FRIEREN
+
+
+@pytest.mark.parametrize("url", [
+    f"http://www.amazon.com.br/dp/{FRIEREN}?tag={TAG_A}",
+    f"https://shop.amazon.com.br/dp/{FRIEREN}?tag={TAG_A}",
+    f"https://smile.amazon.com.br/dp/{FRIEREN}?tag={TAG_A}",
+    f"https://amazon.com.br.evil.test/dp/{FRIEREN}?tag={TAG_A}",
+    f"https://www.amazon.com.br.:444/dp/{FRIEREN}?tag={TAG_A}",
+    f"https://www.amazon.com.br:444/dp/{FRIEREN}?tag={TAG_A}",
+    f"https://user@www.amazon.com.br/dp/{FRIEREN}?tag={TAG_A}",
+    f"https://@www.amazon.com.br/dp/{FRIEREN}?tag={TAG_A}",
+    f"https://www.amazon.com.br:bad/dp/{FRIEREN}?tag={TAG_A}",
+    f"https://www.amazon.com.br\\\\@evil.test/dp/{FRIEREN}?tag={TAG_A}",
+    f"https://www.amazon.com.br /dp/{FRIEREN}?tag={TAG_A}",
+])
+def test_origens_invalidas_rejeitadas_sem_excecao_cta(url):
+    assert links.is_purchase_link(url) is False
+    with pytest.raises(links.LinkError, match="Origem Amazon inválida"):
+        links.normalize_amazon_link(url)
+
+
+def test_extracao_invalida_nao_faz_fetch():
+    bad = f"https://user@www.amazon.com.br/dp/{FRIEREN}?tag={TAG_A}"
+    calls = []
+    with pytest.raises(links.LinkError):
+        service.extract_from_link(bad, fetch=lambda *a, **k: calls.append(a),
+                                  sleep=lambda *a: calls.append(a))
+    assert calls == []
+
+
 # ── extração: CTA = link completo com a tag do usuário ─────────────────────────
 @pytest.mark.parametrize("tag", [TAG_A, TAG_B, "livrinho-20"])
 def test_cta_is_full_link_with_user_tag_preserved(tag):
@@ -147,6 +189,9 @@ class _FakeTable:
         self.rows.append(row)
         return self
 
+    def order(self, *a, **k):
+        return self
+
     def range(self, start, end):
         """Define range for next execute call (inclusive, 0-indexed)."""
         self._range = (start, end)
@@ -211,6 +256,27 @@ def test_create_review_rejects_foreign_domain_cta(review_table):
     assert review_table.inserted == []
 
 
+@pytest.mark.parametrize("url", [
+    f"http://www.amazon.com.br/dp/{FRIEREN}?tag={TAG_A}",
+    f"https://shop.amazon.com.br/dp/{FRIEREN}?tag={TAG_A}",
+    f"https://smile.amazon.com.br/dp/{FRIEREN}?tag={TAG_A}",
+    f"https://www.amazon.com.br:444/dp/{FRIEREN}?tag={TAG_A}",
+    f"https://user@www.amazon.com.br/dp/{FRIEREN}?tag={TAG_A}",
+    f"https://www.amazon.com.br:bad/dp/{FRIEREN}?tag={TAG_A}",
+])
+def test_create_rejects_invalid_origins_without_writing(review_table, url):
+    r = TestClient(app).post("/api/reviews", json=_create_body(url))
+    assert r.status_code == 422
+    assert review_table.inserted == []
+
+
+def test_create_rejects_smile_amazon_subdomain(review_table):
+    url = f"https://smile.amazon.com.br/dp/{FRIEREN}?tag={TAG_A}"
+    r = TestClient(app).post("/api/reviews", json=_create_body(url))
+    assert r.status_code == 422
+    assert review_table.inserted == []
+
+
 # ── leitura pública: URL limpa nunca sai ───────────────────────────────────────
 def _published(slug, affiliate_url):
     return {
@@ -225,6 +291,7 @@ def public_table(monkeypatch):
     rows = [
         _published("com-tag", f"https://www.amazon.com.br/dp/{FRIEREN}?tag={TAG_A}"),
         _published("legado-limpo", CLEAN),  # dado legado sem tag
+        _published("legado-origem-invalida", f"https://evil.com/dp/{FRIEREN}?tag={TAG_A}"),
     ]
     t = _FakeTable(rows)
     monkeypatch.setattr(reviews_router, "get_reviews_table", lambda: t)
@@ -253,3 +320,5 @@ def test_public_list_never_contains_clean_url(public_table):
     by_slug = {i["slug"]: i for i in r.json()["items"]}
     assert by_slug["com-tag"]["affiliate_url"].endswith(f"?tag={TAG_A}")
     assert by_slug["legado-limpo"]["affiliate_url"] is None
+    assert by_slug["legado-origem-invalida"]["affiliate_url"] is None
+    assert by_slug["legado-origem-invalida"]["affiliate_tag"] is None
