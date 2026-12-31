@@ -144,7 +144,7 @@ mark { background: #ffe1a3; color: inherit; border-radius: 4px; padding: 0 1px; 
 
 /* Edição inline: estilos aprovados da lista, restritos à página. */
 .editavel {
-  display: inline-block; max-width: calc(100% + 12px); min-height: 44px; margin: -5px -6px; padding: 5px 6px;
+  display: inline-block; min-height: 44px; padding: 5px 6px;
   border: 0; border-radius: 10px; background: none; font: inherit; color: inherit; text-align: left;
   cursor: pointer; overflow-wrap: break-word;
 }
@@ -194,10 +194,10 @@ mark { background: #ffe1a3; color: inherit; border-radius: 4px; padding: 0 1px; 
   .busca-limpar { position: static; flex: 0 0 44px; border: 2px solid var(--borda); background: var(--paper); }
   .busca-limpar[hidden] { display: none; }
   .editavel, .review-editar, .paginas button, .ordem-dir { min-height: 44px; }
-  /* A margem negativa do alvo inline invade o alvo vizinho pela borda inferior. */
-  .editavel { min-inline-size: 44px; margin-block: 0; margin-inline: 0; }
+  /* Sem margem extra, o alvo de toque respeita os limites do elemento inline. */
+  .editavel { min-inline-size: 44px; }
   .ordem select, .por-pagina select, .busca input { min-height: 44px; }
-  .editor-genero select, .editor-genero button { box-sizing: border-box; min-width: 44px; min-height: 44px; max-width: 100%; }
+  .editor-genero select, .editor-genero button, .lista .editor input, .lista .editor textarea { box-sizing: border-box; min-width: 44px; min-height: 44px; max-width: 100%; }
   .editor-genero select { width: 100%; }
   .lista td.col-genero:has(.editor-genero) { flex-basis: 100%; }
   .lista td.col-genero .editor-genero { position: static; width: min(200px, 100%); transform: none; }

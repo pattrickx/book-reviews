@@ -31,8 +31,14 @@ async function measure(page, variant, width, selector) {
       const x0 = Math.max(0, bounds.left), x1 = Math.min(innerWidth, bounds.right), y0 = Math.max(0, bounds.top), y1 = Math.min(innerHeight, bounds.bottom);
       const w = Math.max(0, x1 - x0), h = Math.max(0, y1 - y0), inset = Math.min(2, w / 4, h / 4);
       const pts = [[(x0+x1)/2,(y0+y1)/2],[x0+w/2,y0+inset],[x0+w/2,y1-inset],[x0+inset,y0+h/2],[x1-inset,y0+h/2],[x0+w*.25,y0+h*.25],[x0+w*.75,y0+h*.25],[x0+w*.25,y0+h*.75],[x0+w*.75,y0+h*.75]];
-      const hit = pts.map(([x,y]) => { const got = document.elementFromPoint(x,y); return !!got && (got === el || el.contains(got)); });
-      return { selector: el.id || el.name || el.getAttribute('aria-label') || el.textContent.trim().slice(0,50) || el.tagName.toLowerCase(), tag: el.tagName.toLowerCase(), width:r.width,height:r.height,effectiveWidth:w,effectiveHeight:h, clipped:bounds.left<0||bounds.right>innerWidth||bounds.top<0||bounds.bottom>innerHeight, rect:{x:bounds.x,y:bounds.y}, display:s.display,opacity:s.opacity, radio:el.type==='radio', row:row?.dataset.slug, hit, focus:{outline:s.outline, outlineWidth:s.outlineWidth, outlineStyle:s.outlineStyle} };
+      const samples = pts.map(([x,y]) => {
+        const got = document.elementFromPoint(x,y);
+        const hit = !!got && (got === el || el.contains(got));
+        const describe = node => node ? `${node.localName}${node.id ? `#${node.id}` : ''}${node.classList.length ? `.${Array.from(node.classList).join('.')}` : ''}` : null;
+        return { x: Math.round(x * 100) / 100, y: Math.round(y * 100) / 100, hit, interceptedBy: hit ? null : describe(got) };
+      });
+      const hit = samples.map(sample => sample.hit);
+      return { selector: el.id || el.name || el.getAttribute('aria-label') || el.textContent.trim().slice(0,50) || el.tagName.toLowerCase(), tag: el.tagName.toLowerCase(), width:r.width,height:r.height,effectiveWidth:w,effectiveHeight:h,clipped:bounds.left<0||bounds.right>innerWidth||bounds.top<0||bounds.bottom>innerHeight, rect:{x:bounds.x,y:bounds.y}, display:s.display,opacity:s.opacity, radio:el.type==='radio', row:row?.dataset.slug, hit, samples, focus:{outline:s.outline, outlineWidth:s.outlineWidth, outlineStyle:s.outlineStyle} };
     });
     return { variant,width,height:innerHeight, viewport:{scrollWidth:document.documentElement.scrollWidth,clientWidth:document.documentElement.clientWidth},targets };
   }, { variant, width, selector });

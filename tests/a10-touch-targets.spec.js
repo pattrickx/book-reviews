@@ -97,8 +97,9 @@ for (const width of widths) {
       }
       await saveEvidence(testInfo, evidence);
       expect(evidence.viewport.scrollWidth, 'page horizontal overflow').toBeLessThanOrEqual(evidence.viewport.clientWidth);
-        const failures = evidence.targets.filter(t => (width <= 768 && (t.effectiveWidth + 0.01 < 44 || t.effectiveHeight + 0.01 < 44 || !t.hit.every(Boolean))));
-        expect(failures.map(t => `${t.selector}: ${t.effectiveWidth.toFixed(1)}x${t.effectiveHeight.toFixed(1)}${t.hit.every(Boolean) ? '' : ' hit-miss'}`), 'real viewport-clipped target failures').toEqual([]);
+        const assertedTargets = [...evidence.targets, ...(evidence.transient || []).flatMap(stage => stage.targets)];
+        const failures = assertedTargets.filter(t => t.clipped || !t.hit.every(Boolean) || (width <= 768 && (t.effectiveWidth + 0.01 < 44 || t.effectiveHeight + 0.01 < 44)));
+        expect(failures.map(t => `${t.selector}: ${t.effectiveWidth.toFixed(1)}x${t.effectiveHeight.toFixed(1)}${t.clipped ? ' clipped' : ''}${t.hit.every(Boolean) ? '' : ` hit-miss ${JSON.stringify(t.samples?.filter(sample => !sample.hit))}`}`), 'all target samples must be hittable and unclipped; 44x44 applies only to coarse/mobile widths').toEqual([]);
       });
     });
   }
