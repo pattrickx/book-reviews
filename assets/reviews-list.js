@@ -205,7 +205,10 @@
       notice = sessionStorage.getItem("livrinho:publicacao:aviso");
       if (notice !== null) sessionStorage.removeItem("livrinho:publicacao:aviso");
     } catch (_) { return; }
-    if (typeof notice === "string" && notice) Comum.toast(notice);
+    if (typeof notice === "string" && notice) {
+      Comum.toast(notice);
+      document.querySelector("h1")?.focus({ preventScroll: true });
+    }
   }
   function init() {
     consumePublicationNotice();

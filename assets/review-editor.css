@@ -11,7 +11,7 @@ body[data-modo] .site-header .nav-link.active { color: var(--ink); }
 .aside-left, .sidebar { position: static; }
 .info-box:hover { transform: none; border-color: var(--borda); box-shadow: none; }
 .rotulo { display: block; margin: 0 0 6px; font-size: 0.84rem; font-weight: 700; color: #6c4852; }
- #form :focus-visible, .busca-desfazer:focus-visible { outline: 3px solid var(--rosa-texto); outline-offset: 3px; }
+ #form :focus-visible, .busca-desfazer:focus-visible, #situacao:focus-visible { outline: 3px solid var(--rosa-texto); outline-offset: 3px; }
 .ajuda { display: block; margin-top: 6px; font-size: 0.79rem; line-height: 1.4; color: var(--muted-texto); }
 #form ::placeholder { color: var(--muted-texto); opacity: 1; }
 

@@ -150,7 +150,7 @@
       </div>
 
       <div class="barra">
-        <p id="situacao" role="status"></p>
+        <p id="situacao" role="status" tabindex="-1"></p>
         <div>
           <button class="btn btn-ghost btn-sm" id="descartar" type="button">Descartar</button>
           <button class="btn btn-primary btn-sm" id="salvar" type="submit">${TEXTOS.salvar}</button>
@@ -203,6 +203,10 @@
   let asinSalvo = asinBuscado;
   let salvando = false;
   let buscando = false;
+  let focoMudouDuranteEnvio = false;
+  document.addEventListener("focusin", (e) => {
+    if (e.target !== $("situacao") && salvando) focoMudouDuranteEnvio = true;
+  });
 
   function capturarRaw() {
     return Object.fromEntries([...$("form").querySelectorAll("input, textarea")].map((el) => [el.id, el.value]));
@@ -500,12 +504,12 @@
     $("capa-trocar").setAttribute("aria-expanded", String(aberto));
   }
 
-  function mostrarErros(erros) {
+  function mostrarErros(erros, moverFoco = true) {
     Object.keys(NOMES).forEach((id) => erro(id, erros[id] || ""));
     const primeiro = Object.keys(erros)[0];
     if (!primeiro) return false;
     if (erros.image_url) abrirCapa(true);
-    ($(primeiro) || $("estrelas").firstChild).focus();
+    if (moverFoco) ($(primeiro) || $("estrelas").firstChild).focus();
     const n = Object.keys(erros).length;
     $("situacao").innerHTML = "<b>Nada foi " + (novo ? "publicado" : "salvo") + ".</b> " + (n === 1 ? "Corrija o campo marcado." : "Corrija os " + n + " campos marcados.");
     return true;
@@ -516,10 +520,15 @@
     const v = ler();
     if (mostrarErros(validar(v))) return;
     salvando = true;
+    focoMudouDuranteEnvio = false;
+    $("situacao").textContent = novo ? "Publicando…" : "Salvando…";
+    $("situacao").focus({ preventScroll: true });
     $("form").setAttribute("aria-busy", "true");
     $("form").querySelectorAll("input, textarea, button").forEach((el) => { el.disabled = true; });
     $("salvar").disabled = $("descartar").disabled = true;
-    $("situacao").textContent = novo ? "Publicando…" : "Salvando…";
+    const situacaoRect = $("situacao").getBoundingClientRect();
+    const headerBottom = document.querySelector(".site-header")?.getBoundingClientRect().bottom || 0;
+    if (situacaoRect.top < headerBottom || situacaoRect.bottom > innerHeight) $("situacao").scrollIntoView({ block: "center", behavior: "instant" });
     const keys = mudou();
     const trocouAsin = !novo && asinBuscado !== asinSalvo;
     const mudancas = novo ? { ...v } : Object.fromEntries((trocouAsin ? [...new Set([...keys, ...DO_LIVRO])] : keys).map((k) => [k, v[k]]));
@@ -545,6 +554,7 @@
       document.querySelectorAll(".preenchido").forEach((c) => c.classList.remove("preenchido"));
       situacaoBusca(TEXTOS.dica);
       pintar();
+      if (document.activeElement === $("situacao") && !focoMudouDuranteEnvio) $("situacao").textContent = "Review salvo.";
       toast("Review salvo.", "Voltar para a lista", () => { location.href = volta; });
     } catch (e) {
       salvando = false;
@@ -552,16 +562,17 @@
       $("form").querySelectorAll("input, textarea, button").forEach((el) => { el.disabled = false; });
       pintar();
       if (e.status === 401) { voltarAoLogin(); return; }
+      const podeMoverFoco = !focoMudouDuranteEnvio;
       if (e.status === 409 && e.reasons?.length) {
         const campos = {};
         e.reasons.forEach((reason) => { if (REASONS[reason]) campos[REASONS[reason][0]] = REASONS[reason][1]; });
-        if (Object.keys(campos).length) mostrarErros(campos);
-        else toast("Não foi possível salvar. Confira os dados e tente novamente.", null, null, true);
+        if (Object.keys(campos).length) mostrarErros(campos, podeMoverFoco);
+        else { $("situacao").textContent = "Não foi possível salvar. Confira os dados e tente novamente."; if (podeMoverFoco) $("situacao").focus({ preventScroll: true }); toast("Não foi possível salvar. Confira os dados e tente novamente.", null, null, true); }
       }
-      else if (e.status === 409 && novo && typeof e.detail === "string" && /^Já existe review com este título \(.+\)$/.test(e.detail)) mostrarErros({ book_title: "Já existe um review com este título de livro. Abra-o na lista para editar." });
-      else if (e.status === 409) toast("Não foi possível salvar. Confira os dados e tente novamente.", null, null, true);
-      else if (e.status === 422) { const detail = e.detail; const fields = {}; if (Array.isArray(detail)) detail.forEach((item) => { const loc = item.loc || []; const field = loc[loc.length - 1]; const mapped = ({ asin:"affiliate_url", url:"affiliate_url" })[field] || field; if (NOMES[mapped]) fields[mapped] = item.msg || "Confira este campo."; }); else fields.affiliate_url = "Revise os campos informados."; mostrarErros(Object.keys(fields).length ? fields : { affiliate_url: "Revise os campos informados." }); }
-      else toast("Não foi possível " + (novo ? "publicar" : "salvar") + ". O que você escreveu continua aqui.", "Tentar de novo", salvar, true);
+      else if (e.status === 409 && novo && typeof e.detail === "string" && /^Já existe review com este título \(.+\)$/.test(e.detail)) mostrarErros({ book_title: "Já existe um review com este título de livro. Abra-o na lista para editar." }, podeMoverFoco);
+      else if (e.status === 409) { $("situacao").textContent = "Não foi possível salvar. Confira os dados e tente novamente."; if (podeMoverFoco) $("situacao").focus({ preventScroll: true }); toast("Não foi possível salvar. Confira os dados e tente novamente.", null, null, true); }
+      else if (e.status === 422) { const detail = e.detail; const fields = {}; if (Array.isArray(detail)) detail.forEach((item) => { const loc = item.loc || []; const field = loc[loc.length - 1]; const mapped = ({ asin:"affiliate_url", url:"affiliate_url" })[field] || field; if (NOMES[mapped]) fields[mapped] = item.msg || "Confira este campo."; }); else fields.affiliate_url = "Revise os campos informados."; mostrarErros(Object.keys(fields).length ? fields : { affiliate_url: "Revise os campos informados." }, podeMoverFoco); }
+      else { $("situacao").textContent = "Não foi possível " + (novo ? "publicar" : "salvar") + ". O que você escreveu continua aqui."; if (podeMoverFoco) $("situacao").focus({ preventScroll: true }); toast("Não foi possível " + (novo ? "publicar" : "salvar") + ". O que você escreveu continua aqui.", "Tentar de novo", salvar, true); }
     }
   }
 

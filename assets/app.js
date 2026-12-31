@@ -488,6 +488,14 @@
       bookAuthorEl.hidden = !book.bookAuthor;
       bookAuthorEl.setAttribute("data-role", "book-author");
     }
+    const bookGenreEl = $("[data-book-genre]");
+    const bookGenreSeparator = $("[data-book-genre-separator]");
+    if (bookGenreEl) {
+      bookGenreEl.textContent = book.bookGenre ? "Gênero: " + book.bookGenre : "";
+      bookGenreEl.hidden = !book.bookGenre;
+    }
+    if (bookGenreSeparator) bookGenreSeparator.hidden = !book.bookGenre;
+
     const authorNote = $("[data-author-note]");
     if (authorNote) {
       authorNote.textContent = book.bookAuthor ? "" : "Autor do livro não informado";

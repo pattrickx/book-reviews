@@ -1311,6 +1311,12 @@ textarea:focus {
   margin: 0 0 8px;
 }
 
+.review-meta [data-book-genre] {
+  color: var(--ink);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .review-meta .sep-dot {
   width: 4px;
   height: 4px;

@@ -14,7 +14,7 @@ const serverPath = path.join(__dirname, 'tests/e2e/server.py');
 
 module.exports = defineConfig({
     testDir: './tests/e2e',
-    testMatch: 'fluxos.e2e.js',
+    testMatch: ['fluxos.e2e.js', 'foco.e2e.js'],
     forbidOnly: Boolean(process.env.CI),
     retries: 0,
     workers: 1,
