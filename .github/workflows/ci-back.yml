@@ -2,7 +2,6 @@ name: CI back
 on:
   pull_request:
     branches: [main]
-    paths: ['app/**', 'nginx.conf', 'DEPLOY_NOTES.md', '.github/workflows/ci-back.yml', '.github/workflows/deploy-front.yml', '.github/workflows/rollback-front.yml']
   push:
     branches: [main]
 permissions:
@@ -11,6 +10,7 @@ permissions:
   pull-requests: read
 jobs:
   test:
+    name: ci-back
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
