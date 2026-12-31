@@ -210,6 +210,19 @@
       document.querySelector("h1")?.focus({ preventScroll: true });
     }
   }
+  function revealResumo() {
+    const resumo = $("resumo");
+    if (!resumo) return;
+
+    const bounds = resumo.getBoundingClientRect();
+    const header = document.querySelector(".site-header");
+    const visibleTop = Math.max(12, (header ? header.getBoundingClientRect().bottom : 0) + 12);
+    const visibleBottom = document.documentElement.clientHeight - 24;
+    if (bounds.top < visibleTop || bounds.bottom > visibleBottom) {
+      window.scrollTo({ top: Math.max(0, window.scrollY + bounds.top - visibleTop), behavior: "instant" });
+    }
+  }
+
   function init() {
     consumePublicationNotice();
     if ($("ordenar")) $("ordenar").innerHTML = Object.entries(SORTS).map(([k, c]) => '<option value="' + k + '">Por ' + esc(c.phrase || c.label.toLowerCase()) + "</option>").join("");
@@ -223,7 +236,7 @@
     if ($("ordenar")) $("ordenar").addEventListener("change", function () { state.ordem = this.value; state.dir = SORTS[state.ordem].initial; state.pagina = 1; update("ordenar"); });
     if ($("direcao")) $("direcao").addEventListener("click", () => { state.dir *= -1; state.pagina = 1; update("direcao"); });
     if ($("por")) $("por").addEventListener("change", function () { state.por = Number(this.value); state.pagina = 1; update("por"); });
-    if ($("paginas")) $("paginas").addEventListener("click", e => { const b = e.target.closest("[data-pagina]"); if (!b || b.disabled) return; state.pagina = Number(b.dataset.pagina); update("resumo"); $("resumo")?.scrollIntoView({ block: "center", behavior: "instant" }); });
+    if ($("paginas")) $("paginas").addEventListener("click", e => { const b = e.target.closest("[data-pagina]"); if (!b || b.disabled) return; state.pagina = Number(b.dataset.pagina); update("resumo"); revealResumo(); });
     if ($panel) $panel.addEventListener("click", e => { const edit = e.target.closest("[data-editar]"); if (edit) { openEditor(edit.closest("tr").dataset.slug, edit.dataset.editar, edit); return; } const sort = e.target.closest("[data-ordem]"); if (sort) { if (state.ordem === sort.dataset.ordem) state.dir *= -1; else { state.ordem = sort.dataset.ordem; state.dir = SORTS[state.ordem].initial; } state.pagina = 1; update(); $panel.querySelector('[data-ordem="' + state.ordem + '"]')?.focus({ preventScroll: true }); return; } const retry = e.target.closest('[data-retry="list"]'); if (retry) { retryFocus = true; loadList(); return; } const action = e.target.closest("[data-acao]"); if (action && action.dataset.acao === "limpar") { state.q = ""; state.pagina = 1; update("busca"); } if (action && action.dataset.acao === "tudo") { state.em = "tudo"; state.pagina = 1; update("busca"); } });
     document.addEventListener("error", e => { if (e.target instanceof HTMLImageElement && e.target.closest(".cover-wrap")) e.target.parentNode.classList.add("img-erro"); }, true);
     setReturn(location.search || ""); render();

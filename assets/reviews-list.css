@@ -1,4 +1,6 @@
 /* Lista de reviews — portado do style aprovado, sem infraestrutura do protótipo. */
+/* Esta lista controla revelações de foco; impede rolagem suave global concorrente. */
+html.reviews-list-page { scroll-behavior: auto; }
 .wrap { max-width: 1376px; }
 .lista-head { padding: 28px 0 22px; }
 .lista-head h1 { margin: 18px 0 8px; font-size: clamp(1.9rem, 3.6vw, 2.7rem); }
