@@ -204,11 +204,15 @@
   let salvando = false;
   let buscando = false;
 
+  function capturarRaw() {
+    return Object.fromEntries([...$("form").querySelectorAll("input, textarea")].map((el) => [el.id, el.value]));
+  }
+
   function voltarAoLogin() {
     let stored = false;
     try {
-      const raw = Object.fromEntries([...$("form").querySelectorAll("input, textarea")].map((el) => [el.id, el.value]));
-      const payload = { valores: ler(), raw, asinBuscado, limparCapa };
+      const raw = capturarRaw();
+      const payload = { valores: ler(), raw, asinBuscado, limparCapa, capaAtual };
       if (novo) { payload.savedAt = Date.now(); localStorage.setItem(RASCUNHO, JSON.stringify(payload)); }
       else sessionStorage.setItem("livrinho:edicao:" + slug, JSON.stringify(payload));
       stored = true;
@@ -253,19 +257,27 @@
   }
   const ajustarTodos = () => ["review_title", "review_body"].forEach((id) => ajustar($(id)));
 
-  function preencher(valores) {
-    Object.entries(valores).forEach(function ([id, valor]) {
+  function preencher(valores, refletir = true) {
+    Object.entries(valores || {}).forEach(function ([id, valor]) {
       const v = Number.isNaN(valor) ? null : valor;
       erro(id, "");
       if (id === "reviewer_rating") nota = v || 0;
       else if (id === "image_url") { capaAtual = v; limparCapa = false; $("image_url").value = ""; }
-      else {
+      else if ($(id)) {
         $(id).classList.remove("preenchido");
         $(id).value = v == null ? "" : id.startsWith("price_") ? v.toFixed(2).replace(".", ",") : v;
       }
     });
-    pintarCapa();
-    ajustarTodos();
+    if (refletir) { pintarCapa(); ajustarTodos(); }
+  }
+
+  function restaurarRascunho(estado) {
+    preencher(estado.valores || {}, false);
+    if (estado.raw) Object.entries(estado.raw).forEach(([id, value]) => { if ($(id)) $(id).value = value; });
+    if (Object.prototype.hasOwnProperty.call(estado, "capaAtual")) capaAtual = estado.capaAtual;
+    limparCapa = !!estado.limparCapa;
+    asinBuscado = Object.prototype.hasOwnProperty.call(estado, "asinBuscado") ? estado.asinBuscado : asinBuscado;
+    pintarCapa(); ajustarTodos();
   }
 
   /* ---------- Reflexos na página ---------- */
@@ -311,10 +323,13 @@
     const desconto = v.price_previous > v.price_current && v.price_current != null ? Math.round((1 - v.price_current / v.price_previous) * 100) : 0;
     $("calculo").innerHTML = desconto ? '<span class="discount-badge">' + desconto + "% OFF</span> calculado pelos dois preços" : v.price_current == null ? "Sem preço, o review não mostra valor." : "Sem desconto.";
 
-    $("salvar").disabled = $("descartar").disabled = buscando || !campos.length;
+    $("salvar").disabled = buscando || !campos.length;
+    const raw = novo ? capturarRaw() : null;
+    const temRaw = raw && Object.values(raw).some((valor) => valor !== "");
+    $("descartar").disabled = buscando || !(campos.length || temRaw);
     if (novo) {
-      $("situacao").textContent = campos.length ? "Rascunho guardado neste navegador." : "Nada preenchido ainda.";
-      if (campos.length) try { localStorage.setItem(RASCUNHO, JSON.stringify({ savedAt: Date.now(), valores: v, asinBuscado })); } catch (_) { $("situacao").textContent = "Não foi possível guardar automaticamente. Seus dados continuam nesta página."; }
+      $("situacao").textContent = campos.length || temRaw ? "Rascunho guardado neste navegador." : "Nada preenchido ainda.";
+      if (campos.length || temRaw) try { localStorage.setItem(RASCUNHO, JSON.stringify({ savedAt: Date.now(), valores: v, raw, asinBuscado, limparCapa, capaAtual })); } catch (_) { $("situacao").textContent = "Não foi possível guardar automaticamente. Seus dados continuam nesta página."; }
       else try { localStorage.removeItem(RASCUNHO); } catch (_) {}
     } else {
       $("situacao").innerHTML = !campos.length ? "Nenhuma alteração para salvar." :
@@ -572,13 +587,17 @@
     if (abrir) $("image_url").focus();
   });
   $("descartar").addEventListener("click", function () {
-    const guardado = ler();
-    const asinGuardado = asinBuscado;
+    const guardado = { valores: ler(), raw: capturarRaw(), capaAtual, limparCapa, asinBuscado };
     preencher(base);
     asinBuscado = asinSalvo;
     situacaoBusca(TEXTOS.dica);
     pintar();
-    toast(novo ? "Rascunho descartado." : "Alterações descartadas.", "Desfazer", function () { preencher(guardado); asinBuscado = asinGuardado; pintar(); });
+    if (novo) try { localStorage.removeItem(RASCUNHO); } catch (_) {}
+    toast(novo ? "Rascunho descartado." : "Alterações descartadas.", "Desfazer", function () {
+      restaurarRascunho(guardado);
+      situacaoBusca(TEXTOS.dica);
+      pintar();
+    });
   });
   if (!novo) window.onbeforeunload = (e) => { if (mudou().length) { e.preventDefault(); e.returnValue = ""; } };
   const sair = document.querySelector("[data-sair]");
@@ -606,7 +625,7 @@
       }
     } else { const raw = sessionStorage.getItem("livrinho:edicao:" + slug); if (raw) { rascunho = JSON.parse(raw); sessionStorage.removeItem("livrinho:edicao:" + slug); } }
   } catch (_) {}
-  if (rascunho) { preencher(rascunho.valores); if (rascunho.raw) Object.entries(rascunho.raw).forEach(([id, value]) => { if ($(id)) $(id).value = value; }); limparCapa = !!rascunho.limparCapa; asinBuscado = rascunho.asinBuscado || asinBuscado; }
+  if (rascunho) { restaurarRascunho(rascunho); asinBuscado = rascunho.asinBuscado || asinBuscado; }
   pintar();
   document.fonts.ready.then(ajustarTodos);
   }

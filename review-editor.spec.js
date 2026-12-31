@@ -1,4 +1,5 @@
 const { test, expect } = require('@playwright/test');
+const { randomBytes } = require('node:crypto');
 
 const LINK_A = 'https://www.amazon.com.br/dp/B000000001?tag=teste-20';
 const LINK_B = 'https://www.amazon.com.br/dp/B000000002?tag=teste-20';
@@ -123,7 +124,7 @@ test('422 da busca aponta para o link; link trocado durante busca ignora respost
 test('401 lançado pela busca retorna pelo login real e restaura valores crus após novo GET', async ({ page }) => {
   let autenticada = true;
   let getsEdicao = 0;
-  const senha = require('node:crypto').randomBytes(24).toString('hex');
+  const senha = randomBytes(24).toString('hex');
   await page.route('**/api/auth/session', route => route.fulfill({ status: autenticada ? 200 : 401, json: autenticada ? { authenticated: true } : { detail: 'Não autenticado' } }));
   await page.route('**/api/reviews?*', route => route.fulfill({ status: 200, json: { items: [] } }));
   await page.route('**/api/reviews/livro-exemplo', route => { if (route.request().method() === 'GET') { getsEdicao++; return route.fulfill({ status: 200, json: registro() }); } return route.continue(); });
@@ -376,6 +377,146 @@ test('401 em edição retorna após login com texto bruto restaurado', async ({ 
   await expect(page.locator('#form')).toBeVisible();
   await expect(page.locator('#review_title')).toHaveValue(cru);
   await expect(page.locator('#review_body')).toHaveValue(BODY + '   ');
+  let beforeUnload = 0;
+  page.on('dialog', async dialog => { expect(dialog.type()).toBe('beforeunload'); beforeUnload++; await dialog.accept(); });
+  await page.reload();
+  await expect(page.locator('#review_title')).toHaveValue('Review A');
+  await expect(page.locator('#review_body')).toHaveValue(BODY);
+  expect(beforeUnload).toBe(1);
+});
+
+test('401 de busca na escrita volta pelo login e mantém o rascunho cru na recarga', async ({ page }) => {
+  let autenticada = true;
+  const senha = randomBytes(24).toString('hex');
+  await page.route('**/api/auth/session', route => route.fulfill({ status: autenticada ? 200 : 401, json: autenticada ? { authenticated: true } : { detail: 'Não autenticado' } }));
+  await page.route('**/api/reviews?*', route => route.fulfill({ status: 200, json: { items: [] } }));
+  await page.route('**/api/auth/login', async route => { autenticada = true; await route.fulfill({ status: 200, json: { ok: true } }); });
+  await page.route('**/api/affiliate/extract', async route => { autenticada = false; await route.fulfill({ status: 401, json: { detail: 'Não autenticado' } }); });
+  await page.goto('/admin/reviews/new.html');
+  await expect(page.locator('#form')).toBeVisible();
+  const tituloCru = '  título busca  ';
+  const corpoCru = BODY + '   ';
+  await page.locator('#review_title').fill(tituloCru);
+  await page.locator('#review_body').fill(corpoCru);
+  await page.locator('#book_author').fill('   ');
+  await page.locator('#price_current').fill('quarenta');
+  await page.locator('#price_previous').fill('  0,00  ');
+  await page.locator('#affiliate_url').fill(LINK_A);
+  const post401 = page.waitForResponse(response => new URL(response.url()).pathname === '/api/affiliate/extract' && response.request().method() === 'POST' && response.status() === 401);
+  await page.locator('#buscar').click();
+  await post401;
+  await expect(page).toHaveURL(/login\.html\?next=/);
+  expect(new URL(page.url()).searchParams.get('next')).toBe('/admin/reviews/new.html');
+  await expect(page.locator('#login-form')).toBeVisible();
+  await page.locator('#login-pass').fill(senha);
+  await page.locator('#login-submit').click();
+  await expect(page).toHaveURL(/admin\/reviews\/new\.html/);
+  await expect(page.locator('#form')).toBeVisible();
+  await expect(page.locator('#review_title')).toHaveValue(tituloCru);
+  await expect(page.locator('#review_body')).toHaveValue(corpoCru);
+  await expect(page.locator('#price_current')).toHaveValue('quarenta');
+  await expect(page.locator('#price_previous')).toHaveValue('  0,00  ');
+  await expect(page.locator('#affiliate_url')).toHaveValue(LINK_A);
+  await page.reload();
+  await expect(page.locator('#form')).toBeVisible();
+  await expect(page.locator('#review_title')).toHaveValue(tituloCru);
+  await expect(page.locator('#review_body')).toHaveValue(corpoCru);
+  await expect(page.locator('#book_author')).toHaveValue('   ');
+  await expect(page.locator('#price_current')).toHaveValue('quarenta');
+  await expect(page.locator('#price_previous')).toHaveValue('  0,00  ');
+  await expect(page.locator('#affiliate_url')).toHaveValue(LINK_A);
+});
+
+test('rascunho v2 sobrevive a recarga com valores crus e preço inválido', async ({ page }) => {
+  await mockSessao(page);
+  await page.route('**/api/reviews?*', route => route.fulfill({ status: 200, json: { items: [] } }));
+  await page.goto('/admin/reviews/new.html');
+  await expect(page.locator('#form')).toBeVisible();
+  const tituloCru = '  título formatado  ';
+  const corpoCru = BODY + '   ';
+  await page.locator('#review_title').fill(tituloCru);
+  await page.locator('#review_body').fill(corpoCru);
+  await page.locator('#book_author').fill('   ');
+  await page.locator('#price_current').fill('quarenta');
+  await page.locator('#price_previous').fill('inválido anterior');
+  await page.reload();
+  await expect(page.locator('#form')).toBeVisible();
+  await expect(page.locator('#review_title')).toHaveValue(tituloCru);
+  await expect(page.locator('#review_body')).toHaveValue(corpoCru);
+  await expect(page.locator('#book_author')).toHaveValue('   ');
+  await expect(page.locator('#price_current')).toHaveValue('quarenta');
+  await expect(page.locator('#price_previous')).toHaveValue('inválido anterior');
+});
+
+test('rascunho apenas com espaços persiste, pode ser descartado e desfeito com valor bruto', async ({ page }) => {
+  await mockSessao(page);
+  await page.route('**/api/reviews?*', route => route.fulfill({ status: 200, json: { items: [] } }));
+  await page.goto('/admin/reviews/new.html');
+  await expect(page.locator('#form')).toBeVisible();
+  await page.locator('#review_title').fill('   ');
+  await page.locator('#review_body').fill('   ');
+  await expect(page.locator('#salvar')).toBeDisabled();
+  await expect(page.locator('#descartar')).toBeEnabled();
+  await expect(page.locator('#situacao')).toContainText('Rascunho guardado');
+  await page.reload();
+  await expect(page.locator('#review_title')).toHaveValue('   ');
+  await expect(page.locator('#review_body')).toHaveValue('   ');
+  await expect(page.locator('#salvar')).toBeDisabled();
+  await expect(page.locator('#descartar')).toBeEnabled();
+  await page.locator('#descartar').click();
+  await expect(page.locator('#review_title')).toHaveValue('');
+  await expect(page.locator('#review_body')).toHaveValue('');
+  await page.locator('#toast').getByRole('button', { name: 'Desfazer' }).click();
+  await expect(page.locator('#review_title')).toHaveValue('   ');
+  await expect(page.locator('#review_body')).toHaveValue('   ');
+});
+
+test('Descartar e Desfazer preservam nota e valores crus do formulário', async ({ page }) => {
+  await abrirEdicao(page);
+  const tituloCru = '  título editado  ';
+  const textoCru = '  texto alterado cru  ';
+  await page.locator('#review_title').fill(tituloCru);
+  await page.locator('#review_body').fill(textoCru);
+  await page.locator('#price_current').fill('inválido');
+  await page.locator('#affiliate_url').fill(LINK_B);
+  await page.locator('#estrelas [data-nota="2"]').click();
+  await page.locator('#descartar').click();
+  await expect(page.locator('#review_title')).toHaveValue('Review A');
+  await expect(page.locator('#review_body')).toHaveValue(BODY.trim());
+  await page.locator('#toast').getByRole('button', { name: 'Desfazer' }).click();
+  await expect(page.locator('#review_title')).toHaveValue(tituloCru);
+  await expect(page.locator('#review_body')).toHaveValue(textoCru);
+  await expect(page.locator('#price_current')).toHaveValue('inválido');
+  await expect(page.locator('#affiliate_url')).toHaveValue(LINK_B);
+  await expect(page.locator('#estrelas [data-nota="2"]')).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('Descartar após PATCH bem-sucedido volta à base salva e Desfazer restaura alteração crua', async ({ page }) => {
+  const saved = registro({ review_title: 'Título salvo', review_body: BODY.trim(), reviewer_rating: 3 });
+  await abrirEdicao(page);
+  await page.route('**/api/reviews/livro-exemplo', route => route.request().method() === 'PATCH'
+    ? route.fulfill({ status: 200, json: saved })
+    : route.fulfill({ status: 200, json: registro() }));
+  await page.locator('#review_title').fill(saved.review_title);
+  await page.locator('#review_body').fill(saved.review_body);
+  await page.locator('#estrelas [data-nota="3"]').click();
+  const patchOk = page.waitForResponse(response => response.request().method() === 'PATCH' && response.status() === 200);
+  await page.locator('#salvar').click();
+  await patchOk;
+  await expect(page.locator('#review_title')).toHaveValue(saved.review_title);
+  const discardedTitle = '  mudança descartada  ';
+  const discardedBody = '  texto alterado cru  ';
+  await page.locator('#review_title').fill(discardedTitle);
+  await page.locator('#review_body').fill(discardedBody);
+  await page.locator('#estrelas [data-nota="5"]').click();
+  await page.locator('#descartar').click();
+  await expect(page.locator('#review_title')).toHaveValue(saved.review_title);
+  await expect(page.locator('#review_body')).toHaveValue(saved.review_body);
+  await expect(page.locator('#estrelas [data-nota="3"]')).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('#toast').getByRole('button', { name: 'Desfazer' }).click();
+  await expect(page.locator('#review_title')).toHaveValue(discardedTitle);
+  await expect(page.locator('#review_body')).toHaveValue(discardedBody);
+  await expect(page.locator('#estrelas [data-nota="5"]')).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('rascunho v1 converte para formato v2 após recarga', async ({ page }) => {
