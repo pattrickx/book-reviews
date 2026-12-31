@@ -99,14 +99,24 @@ def test_link_muda_asin_sem_autorizar_livro_nao_verificado(api):
 
 def test_nova_linha_de_book_insert_e_rollback_em_falha_review(api):
     client, reviews, books, _ = api
-    reviews._before_write = lambda operation, payload: (_ for _ in ()).throw(RuntimeError("secret")) if operation == "update" else None
+
+    def concurrent_then_fail(operation, payload):
+        if operation == "update":
+            new_book = next(row for row in books.rows if row["asin"] == "B000TEST02")
+            new_book["price_previous"] = 20.0
+            raise RuntimeError("segredo")
+
+    reviews._before_write = concurrent_then_fail
     response = client.patch("/api/reviews/livro-original", json={
         "affiliate_url": "https://amazon.com.br/dp/B000TEST02?tag=novo-20",
         "book_genre": "Mistério", "price_current": 9,
     })
     assert response.status_code == 503
     new_book = next(row for row in books.rows if row["asin"] == "B000TEST02")
-    assert new_book.get("book_genre") is None and new_book.get("price_current") is None
+    assert new_book.get("book_genre") is None
+    assert new_book["price_current"] == 9.0
+    assert new_book["price_previous"] == 20.0
+    assert new_book.get("discount_pct") is None
     assert new_book["extraction_status"] == "pending"
     assert reviews.rows[0]["asin"] == "B000TEST01"
 
@@ -228,6 +238,47 @@ def test_falha_review_reverte_book_com_503_generico_e_log_so_tipo(api, caplog):
     assert books.rows[0] == before
     assert "segredo-nao-logar" not in caplog.text
     assert "RuntimeError" in caplog.text
+
+
+def test_compensacao_metadados_independentes_preserva_concorrencia(api):
+    client, reviews, books, _ = api
+    books.rows[0]["book_author"] = "Autor anterior"
+    books.rows[0]["book_genre"] = "Ficção"
+
+    def concurrent_then_fail(operation, payload):
+        if operation == "update":
+            books.rows[0]["book_genre"] = "Drama concorrente"
+            raise RuntimeError("segredo")
+
+    reviews._before_write = concurrent_then_fail
+    response = patch(api, book_author="Autor pedido", book_genre="Drama")
+    assert response.status_code == 503
+    assert response.json() == {"detail": "Falha ao gravar review"}
+    assert books.rows[0]["book_author"] == "Autor anterior"
+    assert books.rows[0]["book_genre"] == "Drama concorrente"
+
+
+def test_compensacao_precos_como_unidade_independente_de_metadado(api):
+    client, reviews, books, _ = api
+    books.rows[0].update(price_current=10.0, price_previous=15.0, discount_pct=33.3,
+                         book_author="Autor anterior")
+
+    def concurrent_then_fail(operation, payload):
+        if operation == "update":
+            books.rows[0]["price_previous"] = 20.0
+            books.rows[0]["discount_pct"] = 40.0
+            books.rows[0]["book_genre"] = "Drama concorrente"
+            raise RuntimeError("segredo")
+
+    reviews._before_write = concurrent_then_fail
+    response = patch(api, price_current=12, book_author="Autor pedido")
+    assert response.status_code == 503
+    assert response.json() == {"detail": "Falha ao gravar review"}
+    assert books.rows[0]["price_current"] == 12.0
+    assert books.rows[0]["price_previous"] == 20.0
+    assert books.rows[0]["discount_pct"] == 40.0
+    assert books.rows[0]["book_author"] == "Autor anterior"
+    assert books.rows[0]["book_genre"] == "Drama concorrente"
 
 
 def test_cas_nao_sobrescreve_mesmo_campo_de_book_apos_falha_review(api):

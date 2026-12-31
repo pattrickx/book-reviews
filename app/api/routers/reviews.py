@@ -357,13 +357,20 @@ async def update_review(slug: str, changes: ReviewUpdate) -> Review:
                 persisted_fields = set(book_changes)
                 if prices_sent:
                     persisted_fields.update({"price_current", "price_previous", "discount_pct"})
-                book_write = ("existing", old_book, result.data[0], persisted_fields)
+                restore_fields = {field for field in persisted_fields
+                                  if old_book.get(field) != result.data[0].get(field)}
+                book_write = ("existing", old_book, result.data[0], restore_fields, cas_fields)
             else:
                 result = books.insert({"asin": final["asin"], "title": final.get("book_title"), **book_changes}).execute()
                 if not result.data:
                     # resposta vazia não autoriza assumir que a inserção ocorreu
                     raise RuntimeError("Book insert returned no row")
-                book_write = ("new", result.data[0], result.data[0], set(book_changes))
+                persisted = result.data[0]
+                restore_fields = {field for field in book_changes if persisted.get(field) is not None}
+                guard_fields = set(book_changes)
+                if set(book_changes) & {"price_current", "price_previous", "discount_pct"}:
+                    guard_fields.update({"price_current", "price_previous", "discount_pct"})
+                book_write = ("new", persisted, persisted, restore_fields, guard_fields)
 
         if review_changes:
             query = get_reviews_table().update(review_changes).eq("id", old["id"])
@@ -382,25 +389,30 @@ async def update_review(slug: str, changes: ReviewUpdate) -> Review:
                 raise RuntimeError("Review compare-and-set conflict")
             saved_rows = [old]
     except Exception as exc:
-        # Reverte só os campos efetivamente escritos, comparando com a resposta persistida.
-        try:
-            if book_write:
-                kind, original, persisted, fields = book_write
-                restore = ({field: None for field in fields} if kind == "new"
-                           else {field: original.get(field) for field in fields})
-                rollback = books.update(restore).eq("id", persisted["id"])
-                guard_fields = set(fields)
-                if {"price_current", "price_previous"} & fields:
-                    guard_fields.update({"price_current", "price_previous", "discount_pct"})
-                for field in guard_fields:
-                    value = persisted.get(field)
-                    rollback = rollback.is_(field, "null") if value is None else rollback.eq(field, value)
-                if kind == "new":
-                    # Conservar a casca pending; não deletar por causa da FK/cascade.
-                    rollback = rollback.eq("extraction_status", persisted.get("extraction_status", "pending"))
-                rollback.execute()
-        except Exception as rollback_exc:
-            logging.getLogger(__name__).error("Falha na compensação: %s", type(rollback_exc).__name__)
+        # Reverte por unidade: cada metadado tem CAS próprio; preços formam um grupo.
+        if book_write:
+            kind, original, persisted, restore_fields, guard_fields = book_write
+            price_fields = {"price_current", "price_previous", "discount_pct"}
+            units = []
+            if restore_fields & price_fields:
+                units.append((restore_fields & price_fields, guard_fields & price_fields))
+            units.extend(({field}, {field}) for field in restore_fields - price_fields)
+            for restore, guard in units:
+                restore_values = ({field: None for field in restore} if kind == "new"
+                                  else {field: original.get(field) for field in restore})
+                if not restore_values:
+                    continue
+                try:
+                    rollback = books.update(restore_values).eq("id", persisted["id"])
+                    for field in guard:
+                        value = persisted.get(field)
+                        rollback = rollback.is_(field, "null") if value is None else rollback.eq(field, value)
+                    if kind == "new":
+                        # Conservar a casca pending; não deletar por causa da FK/cascade.
+                        rollback = rollback.eq("extraction_status", persisted.get("extraction_status", "pending"))
+                    rollback.execute()
+                except Exception as rollback_exc:
+                    logging.getLogger(__name__).error("Falha na compensação: %s", type(rollback_exc).__name__)
         logging.getLogger(__name__).error("Falha ao gravar review: %s", type(exc).__name__)
         raise HTTPException(503, "Falha ao gravar review") from None
     return _public_with_metadata(saved_rows)[0]
