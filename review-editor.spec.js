@@ -181,9 +181,10 @@ test('erros 409/422 marcam campo e mantêm texto; 401 preserva edição e não a
     if (route.request().method() === 'PATCH') { patch401 = true; return route.fulfill({ status: 401, json: { detail: 'Não autenticado' } }); }
     return route.continue();
   });
+  await page.route('**/api/auth/session', route => route.fulfill({ status: 401, json: { detail: 'Não autenticado' } }));
   await page.locator('#salvar').click();
   await expect.poll(() => patch401).toBe(true);
-  await expect(page).toHaveURL(/login/);
+  await expect(page.locator('#login-pass')).toBeVisible();
   const loginUrl = new URL(page.url());
   expect([...loginUrl.searchParams.values()].some(value => decodeURIComponent(value).includes('/admin/reviews/edit.html?book=livro-exemplo'))).toBe(true);
   expect(textoPreservado.length).toBeGreaterThan(200);
