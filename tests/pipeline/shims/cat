@@ -1,7 +1,17 @@
 #!/bin/bash
 set -eu
 args=("$@")
-if [[ -f /tmp/harness/record-site-operations && "$*" == *'/front-stage.'* || -f /tmp/harness/record-site-operations && "$*" == *'/book-reviews-backup-'*'/files/'* ]]; then
+marker=/tmp/harness/fail-trusted-read
+if [[ -f "$marker" && "$#" == 1 && "$1" == *-targets ]]; then
+  counter=/tmp/harness/trusted-count
+  n=$(< "$counter"); n=$((n+1)); printf '%s\n' "$n" > "$counter"
+  if [[ "$n" == "$(< "$marker")" ]]; then
+    /bin/cat "$@" || exit $?
+    echo 'injected trusted source read error (matching output)' >&2
+    exit 74
+  fi
+fi
+if [[ "$*" != *-targets && -f /tmp/harness/record-site-operations && "$*" == *'/front-stage.'* || -f /tmp/harness/record-site-operations && "$*" == *'/book-reviews-backup-'*'/files/'* ]]; then
   touch /tmp/harness/site-operations; sudo -n chmod 0666 /tmp/harness/site-operations
   printf 'cat %s\n' "$*" >> /tmp/harness/site-operations
 fi

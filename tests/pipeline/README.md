@@ -39,3 +39,15 @@ O inventário usa `git ls-tree -r` do SHA candidato, somente modos 100644/100755
 ## Limites
 
 O harness verifica a lógica dos scripts reais dos workflows em uma VPS falsa com contêineres reais dentro do daemon isolado. O host de execução é amd64 simulando aarch64; builds não comprovam execução ARM64. Não valida credenciais, rede ou VPS de produção.
+## Manifest projection/trusted read failures (23)
+
+`bash tests/pipeline/run.sh 23` injects matching-output exit 74 in `cut -f2`
+and trusted-inventory `cat`, only inside synthetic DIND fixtures. Three deploy
+refusals cover the standalone projection, conditional candidate validator and
+trusted read. Manual simulate/restore reject projection failure; the automatic
+trap rejects both failures; all three copied validators reject a failed trusted
+file read in a conditional invocation. Every refusal requires zero site-write
+and reload instrumentation, unchanged site hashes and byte-identical backup;
+deploy refuses before READY. Intact deploy/restore controls prove instrumentation.
+Manual workflows normally use the independently fetched inventory variable, so
+the trusted-file branch is additionally exercised directly in each validator.
