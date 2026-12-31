@@ -97,9 +97,11 @@ jobs:
             unexpected=$(find "$source/files" ! -type f ! -type d -print -quit) || { echo 'Enumeração dos tipos falhou' >&2; return 1; }
             [[ -z "$unexpected" && "$expected" == "$actual" ]] || { echo 'Conjunto/tipos de cópias divergente' >&2; return 1; }
             local trusted="${artifact_inventory:-}"
-            if [[ -n "${artifact_targets:-}" && -s "$artifact_targets" && ! -L "$artifact_targets" ]]; then trusted=$(cat "$artifact_targets"); fi
+            if [[ -n "${artifact_targets:-}" && -s "$artifact_targets" && ! -L "$artifact_targets" ]]; then trusted=$(cat "$artifact_targets") || { echo 'Leitura da fonte confiável falhou' >&2; return 1; }; fi
             [[ -n "$trusted" ]] || { echo 'Fonte confiável do inventário ausente' >&2; return 1; }
-            [[ "$(cut -f2 "$source/manifest")" == "$trusted" ]] || { echo "Manifesto não corresponde ao artefato" >&2; return 1; }
+            local projected
+            projected=$(cut -f2 "$source/manifest") || { echo 'Projeção do manifesto falhou' >&2; return 1; }
+            [[ "$projected" == "$trusted" ]] || { echo "Manifesto não corresponde ao artefato" >&2; return 1; }
           }
           if [[ -e "$source/READY" || -L "$source/READY" || -e "$source/manifest" || -L "$source/manifest" ]]; then validate_v1
           elif [[ "$source" == /opt/book-reviews-release-backup-625213d0-20261230T130316Z ]]; then
@@ -166,9 +168,11 @@ jobs:
             unexpected=$(find "$source/files" ! -type f ! -type d -print -quit) || { echo 'Enumeração dos tipos falhou' >&2; return 1; }
             [[ -z "$unexpected" && "$expected" == "$actual" ]] || { echo 'Conjunto/tipos de cópias divergente' >&2; return 1; }
             local trusted="${artifact_inventory:-}"
-            if [[ -n "${artifact_targets:-}" && -s "$artifact_targets" && ! -L "$artifact_targets" ]]; then trusted=$(cat "$artifact_targets"); fi
+            if [[ -n "${artifact_targets:-}" && -s "$artifact_targets" && ! -L "$artifact_targets" ]]; then trusted=$(cat "$artifact_targets") || { echo 'Leitura da fonte confiável falhou' >&2; return 1; }; fi
             [[ -n "$trusted" ]] || { echo 'Fonte confiável do inventário ausente' >&2; return 1; }
-            [[ "$(cut -f2 "$source/manifest")" == "$trusted" ]] || { echo "Manifesto não corresponde ao artefato" >&2; return 1; }
+            local projected
+            projected=$(cut -f2 "$source/manifest") || { echo 'Projeção do manifesto falhou' >&2; return 1; }
+            [[ "$projected" == "$trusted" ]] || { echo "Manifesto não corresponde ao artefato" >&2; return 1; }
           }
           validate_v1
           while IFS=$'\t' read -r state rel hash; do
