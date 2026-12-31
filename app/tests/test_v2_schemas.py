@@ -25,6 +25,42 @@ def test_create_keeps_rating_zero_and_defaults_publish_false():
     assert review.publish is False
 
 
+@pytest.mark.parametrize("model", [ReviewCreate, ReviewUpdate])
+def test_manual_cover_url_requires_absolute_https_and_preserves_original(model):
+    value = "https://covers.example:8443/books/1.jpg"
+    result = model(**({**BASE, "image_url": value} if model is ReviewCreate else {"image_url": value}))
+    assert result.image_url == value
+
+    for invalid in (
+        "http://covers.example/book.jpg",
+        "https:///book.jpg",
+        "https://user@covers.example/book.jpg",
+        "https://@covers.example/book.jpg",
+        "https://covers.example:bad/book.jpg",
+        "https://covers.example:/book.jpg",
+        "https://covers.example:99999/book.jpg",
+        "https://covers.example/a b.jpg",
+        "https://covers.example/a\\\\b.jpg",
+        " https://covers.example/book.jpg",
+        "https://covers.example/book.jpg\\n",
+    ):
+        data = {"image_url": invalid}
+        if model is ReviewCreate:
+            data = {**BASE, **data}
+        with pytest.raises(ValidationError):
+            model(**data)
+
+
+@pytest.mark.parametrize("model", [ReviewCreate, ReviewUpdate])
+def test_manual_cover_url_keeps_null_and_blank_semantics(model):
+    data = {"image_url": None}
+    if model is ReviewCreate:
+        data = {**BASE, **data}
+    assert model(**data).image_url is None
+    data["image_url"] = "  "
+    assert model(**data).image_url is None
+
+
 def test_book_prices_are_optional_and_bounded():
     assert BookInput(price_current=0, price_previous=99999999.99)
     for value in (-0.01, 100000000):

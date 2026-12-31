@@ -90,6 +90,13 @@ def test_autor_nao_resolvido_se_validacao_de_preco_falhar(api):
     assert all(row["name"] != "Não criar" for row in api[3].rows)
 
 
+def test_patch_rejeita_url_de_origem_invalida_sem_alterar_review(api):
+    before = dict(api[1].rows[0])
+    response = patch(api, affiliate_url="https://user@www.amazon.com.br/dp/B000TEST01?tag=novo-20")
+    assert response.status_code == 422
+    assert api[1].rows[0] == before
+
+
 def test_link_muda_asin_sem_autorizar_livro_nao_verificado(api):
     api[1].rows[0]["status"] = "published"
     response = patch(api, affiliate_url="https://amazon.com.br/dp/B000TEST02?tag=novo-20")

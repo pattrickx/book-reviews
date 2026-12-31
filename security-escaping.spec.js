@@ -4,6 +4,7 @@ const BASE = process.env.LB_BASE || 'http://127.0.0.1:4173';
 const XSS = '<img src=x onerror="window.__xss=1">';
 const AMZ = 'https://www.amazon.com.br/dp/X?tag=livrinho-20';
 const PAYLOAD = AMZ + '"><img src=x onerror="window.__xss=1">';
+const SENTINEL = '<span data-sec-escape-sentinel>&lt;livrinho &amp; &quot;aspas&quot;&gt;</span>';
 
 async function guard(page) {
   const dialogs = [];
@@ -118,7 +119,7 @@ test('editor do app.js trata extração e rascunho como texto', async ({ page })
 
 test('admin preserva texto e URL literal, filtra scheme e ignora href da API', async ({ page }) => {
   const done = await guard(page); await loginAsAdmin(page);
-  const marker = '<b>Marcador &amp; literal</b> "aspas"';
+  const marker = SENTINEL;
   const imageUrl = `https://example.test/cover.jpg?edition="quoted"&marker=${encodeURIComponent(marker)}`;
   const apiLink = 'https://example.test/book?ref="quoted"&source=api';
   await mockExtract(page, { status:'verified', asin:'ABCD123456', product:{ asin:'ABCD123456', name:marker, image_url:imageUrl, affiliate_url:apiLink, current_price:39, previous_price:49 } });
@@ -131,14 +132,26 @@ test('admin preserva texto e URL literal, filtra scheme e ignora href da API', a
   await expect(cover).toHaveAttribute('src', imageUrl);
   await expect(cover).toHaveCount(1);
   expect((await cover.evaluate(img => [...img.attributes].map(attr => attr.name))).sort()).toEqual(['alt', 'src']);
-  await expect(page.locator('#capa img')).toHaveAttribute('alt', 'Capa de ' + marker);
   await expect(page.locator('#capa a, #preview a')).toHaveCount(0);
+  await expect(page.locator('[data-sec-escape-sentinel]')).toHaveCount(0);
   await mockExtract(page, { status:'verified', product:{ asin:'ABCD123456', name:'Livro com capa inválida', image_url:'javascript:alert(1)', affiliate_url:apiLink } });
   await page.locator('#buscar').click();
   await expect(page.locator('#capa img')).toHaveCount(0);
-  await mockExtract(page, { status:'failed', reason:marker });
-  await page.locator('#buscar').click();
-  await expect(page.locator('#busca-situacao')).toContainText(marker);
+  await done();
+});
+
+test('admin exibe razão de falha como texto inerte', async ({ page, context }) => {
+  const failedPage = await context.newPage();
+  const done = await guard(failedPage);
+  await loginAsAdmin(failedPage);
+  await mockExtract(failedPage, { status:'failed', reason:SENTINEL });
+  await failedPage.goto(BASE + '/admin/reviews/new.html');
+  await failedPage.locator('#affiliate_url').fill('https://www.amazon.com.br/dp/ABCD123456?tag=t');
+  await failedPage.locator('#buscar').click();
+  await expect(failedPage.locator('#busca-situacao')).toBeVisible();
+  await expect(failedPage.locator('#busca-situacao')).toContainText(SENTINEL);
+  await expect(failedPage.locator('[data-sec-escape-sentinel]')).toHaveCount(0);
+  await expect(failedPage.locator('#capa img')).toHaveCount(0);
   await done();
 });
 

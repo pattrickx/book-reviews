@@ -25,7 +25,7 @@ async def _extract(body: AffiliateExtractRequest) -> AffiliateExtractResponse:
         try:
             upsert_verified_book(result.product)
         except Exception:  # noqa: BLE001 - qualquer falha de gravação vira 503 genérico, sem detalhe
-            log.exception("falha ao gravar books para ASIN %s", result.asin)
+            log.error("Falha ao gravar livro verificado")
             raise HTTPException(status_code=503, detail="Falha ao gravar o livro; extração não confirmada") from None
     product = AffiliateProduct(**result.product) if result.product else None
     return AffiliateExtractResponse(

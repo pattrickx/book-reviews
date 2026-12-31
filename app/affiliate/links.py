@@ -44,9 +44,30 @@ def is_isbn10_valid(code: str) -> bool:
     return total % 11 == 0
 
 
-def _host_allowed(host: str) -> bool:
-    host = (host or "").lower().rstrip(".")
-    return host == ALLOWED_HOST or host == "www." + ALLOWED_HOST or host.endswith("." + ALLOWED_HOST)
+_INVALID_ORIGIN_MESSAGE = "Origem Amazon inválida: use HTTPS em amazon.com.br"
+
+
+def _valid_amazon_origin(url: str) -> Optional[urllib.parse.ParseResult]:
+    """Analisa somente a origem permitida; falhas de parsing são recusas seguras."""
+    if not isinstance(url, str) or any(ord(ch) < 32 or ord(ch) == 127 for ch in url):
+        return None
+    if any(ch.isspace() or ch == "\\" for ch in url):
+        return None
+    try:
+        parsed = urllib.parse.urlparse(url.strip())
+        # '@' na autoridade também recusa userinfo vazio (ex.: host@host).
+        if parsed.scheme.lower() != "https" or "@" in parsed.netloc:
+            return None
+        if parsed.hostname is None or parsed.hostname.lower() not in (ALLOWED_HOST, "www." + ALLOWED_HOST):
+            return None
+        if parsed.port not in (None, 443):
+            return None
+        # Acesso a .port valida sintaxe; exigir autoridade presente e porta não vazia.
+        if not parsed.netloc or parsed.netloc.endswith(":"):
+            return None
+        return parsed
+    except (ValueError, UnicodeError):
+        return None
 
 
 def parse_tag(url: str) -> Optional[str]:
@@ -60,11 +81,9 @@ def parse_tag(url: str) -> Optional[str]:
 def normalize_amazon_link(url: str) -> NormalizedLink:
     """Valida o link e devolve ASIN, URL limpa e tag. Levanta LinkError se algo não bater."""
     raw = (url or "").strip()
-    parsed = urllib.parse.urlparse(raw)
-    if parsed.scheme not in ("http", "https"):
-        raise LinkError("Use um link completo começando com https://www.amazon.com.br/")
-    if not _host_allowed(parsed.hostname or ""):
-        raise LinkError("Domínio não permitido: aceitamos somente links de amazon.com.br (links encurtados não são aceitos)")
+    parsed = _valid_amazon_origin(raw)
+    if parsed is None:
+        raise LinkError(_INVALID_ORIGIN_MESSAGE)
 
     match = _ASIN_PATH_RE.search(parsed.path)
     if not match:
@@ -86,11 +105,13 @@ def is_purchase_link(url: Optional[str]) -> bool:
     """
     if not url:
         return False
-    raw = url.strip()
-    parsed = urllib.parse.urlparse(raw)
-    if parsed.scheme not in ("http", "https") or not _host_allowed(parsed.hostname or ""):
+    parsed = _valid_amazon_origin(url)
+    if parsed is None:
         return False
-    return parse_tag(raw) is not None
+    try:
+        return parse_tag(url) is not None
+    except (ValueError, UnicodeError):
+        return False
 
 
 def purchase_link(url: str) -> str:

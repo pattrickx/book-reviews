@@ -2,7 +2,18 @@
 import re
 from typing import List, Optional
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, Field, HttpUrl, TypeAdapter, ValidationError, ValidationInfo, field_validator, model_validator
+
+
+_HTTP_URL_ADAPTER = TypeAdapter(HttpUrl)
+
+
+def _image_url_authority(url: str) -> str:
+    """Retorna a autoridade da URL HTTPS sem caminho, query ou fragmento."""
+    if not url.startswith("https://"):
+        return ""
+    authority_and_rest = url[len("https://"):]
+    return authority_and_rest.split("/", 1)[0].split("?", 1)[0].split("#", 1)[0]
 
 
 class BookMetadata(BaseModel):
@@ -42,8 +53,12 @@ class BookInput(BookMetadata):
 
     @field_validator("book_author", "book_year", "book_isbn", "book_genre", "image_url", mode="before")
     @classmethod
-    def blank_is_null(cls, v):
+    def blank_is_null(cls, v, info: ValidationInfo):
         if isinstance(v, str):
+            if v.strip() == "":
+                return None
+            if info.field_name == "image_url":
+                return v
             v = v.strip()
         return None if v == "" else v
 
@@ -60,8 +75,23 @@ class BookInput(BookMetadata):
     @field_validator("image_url")
     @classmethod
     def image_url_https(cls, v: Optional[str]) -> Optional[str]:
-        if v is not None and not v.startswith("https://"):
-            raise ValueError("image_url deve começar com https://")
+        if v is None:
+            return None
+        authority = _image_url_authority(v)
+        if (
+            any(ord(char) < 32 or ord(char) == 127 for char in v)
+            or any(char.isspace() for char in v)
+            or "\\" in v
+        ):
+            raise ValueError("image_url inválida")
+        if not authority or authority.endswith(":") or "@" in authority:
+            raise ValueError("image_url inválida")
+        try:
+            parsed = _HTTP_URL_ADAPTER.validate_python(v)
+        except ValidationError:
+            raise ValueError("image_url inválida") from None
+        if parsed.scheme != "https" or not parsed.host:
+            raise ValueError("image_url inválida")
         return v
 
 def validate_affiliate_url(v: Optional[str]) -> Optional[str]:
