@@ -160,28 +160,50 @@ def _nome(soup: BeautifulSoup) -> str:
 
 
 def _imagem(soup: BeautifulSoup) -> str:
-    url = ""
+    def validar(valor) -> str:
+        if not isinstance(valor, str) or not valor or any(ch.isspace() or ord(ch) < 32 or ord(ch) == 127 or ch == "\\" for ch in valor):
+            return ""
+        try:
+            partes = urllib.parse.urlsplit(valor)
+        except (ValueError, TypeError):
+            return ""
+        hosts_permitidos = {"m.media-amazon.com", "images-na.ssl-images-amazon.com"}
+        netloc = partes.netloc.lower()
+        if partes.scheme.lower() != "https" or netloc not in hosts_permitidos | {host + ":443" for host in hosts_permitidos}:
+            return ""
+        return valor
+
     for seletor in SELETORES_IMAGEM:
         el = soup.select_one(seletor)
         if not el:
             continue
-        url = el.get("data-old-hires") or el.get("src") or ""
-        if not url.startswith("http"):
-            # Alguns livros trazem só um placeholder no src; as URLs reais ficam em data-a-dynamic-image.
+        for candidato in (el.get("data-old-hires"), el.get("src")):
+            valido = validar(candidato)
+            if valido:
+                return RE_SUFIXO_IMAGEM.sub(r"\1", valido)
+        try:
+            opcoes = json.loads(el.get("data-a-dynamic-image") or "{}")
+            if not isinstance(opcoes, dict):
+                opcoes = {}
+        except (ValueError, TypeError, RecursionError):
+            opcoes = {}
+        validas = []
+        for candidato, dimensoes in opcoes.items():
+            valido = validar(candidato)
             try:
-                opcoes = json.loads(el.get("data-a-dynamic-image") or "{}")
-                url = max(opcoes, key=lambda u: opcoes[u][0]) if opcoes else ""
-            except (ValueError, TypeError):
-                url = ""
-        if url.startswith("http"):
-            break
-        url = ""
-    if not url:
-        og = soup.select_one("meta[property='og:image']")
-        url = (og.get("content") if og else "") or ""
-    if url:
-        url = RE_SUFIXO_IMAGEM.sub(r"\1", url)  # versão grande, sem sufixo ._SY342_
-    return url
+                largura = dimensoes[0]
+                if isinstance(largura, bool) or not isinstance(largura, (int, float)):
+                    continue
+            except (TypeError, IndexError, KeyError):
+                continue
+            if valido:
+                validas.append((largura, valido))
+        if validas:
+            url = max(validas, key=lambda item: item[0])[1]
+            return RE_SUFIXO_IMAGEM.sub(r"\1", url)
+    og = soup.select_one("meta[property='og:image']")
+    url = validar((og.get("content") if og else "") or "")
+    return RE_SUFIXO_IMAGEM.sub(r"\1", url) if url else ""
 
 
 def _autor(soup: BeautifulSoup) -> Optional[str]:
