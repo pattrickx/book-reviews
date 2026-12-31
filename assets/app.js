@@ -179,7 +179,7 @@
   }
 
   function reviewHref(book) {
-    return "review.html?book=" + encodeURIComponent(book.slug);
+    return "/review.html?book=" + encodeURIComponent(book.slug);
   }
 
   function bookCard(book) {
@@ -380,10 +380,8 @@
     }
     paint('<ul class="mini-book-list">' +
       others.map(function (other) {
-        const affiliateUrl = safeHttpUrl(other.affiliate_url);
-        const external = !!affiliateUrl;
         return (
-          '<li><a class="mini-book" href="' + escapeHTML(affiliateUrl || reviewHref(other)) + '"' + (external ? ' target="_blank" rel="sponsored nofollow noopener"' : "") + ">" +
+          '<li><a class="mini-book" href="' + reviewHref(other) + '">' +
             coverMarkup(other, "mini-cover") +
             '<span class="mini-book-text">' +
               "<b>" + escapeHTML(other.title) + "</b>" +
@@ -759,34 +757,86 @@
     const form = $("#login-form");
     if (!form) return;
     const errorEl = $("#login-error");
+    const statusEl = $("#login-status");
+    const retry = $("#login-retry");
+    const submit = $("#login-submit");
+    const next = new URLSearchParams(window.location.search).get("next");
+    // Manter a validação do destino; calculá-lo uma vez para login e sessão existente.
+    let target = "/admin/reviews/new.html";
+    try {
+      const u = new URL(next || target, location.origin);
+      if (u.origin === location.origin && !/^\/login(\.html)?\/?$/.test(u.pathname)) target = u.href;
+    } catch (e) {}
 
+    let checking = false;
+    let submitting = false;
+    let redirected = false;
+    function showForm() {
+      form.hidden = false;
+      submit.disabled = false;
+    }
+    async function verifySession() {
+      if (checking || submitting || redirected) return;
+      checking = true;
+      form.hidden = true;
+      submit.disabled = true;
+      statusEl.hidden = false;
+      statusEl.textContent = "Verificando sua sessão…";
+      retry.hidden = true;
+      errorEl.hidden = true;
+      try {
+        const estado = await window.LivrinhoComum.temSessao();
+        if (estado === "logado") {
+          redirected = true;
+          location.replace(target);
+          return;
+        }
+        if (estado === "visitante") {
+          statusEl.hidden = true;
+          showForm();
+          return;
+        }
+        throw new Error("session check failed");
+      } catch (_) {
+        statusEl.textContent = "Não foi possível verificar sua sessão.";
+        statusEl.hidden = false;
+        retry.hidden = false;
+        showForm();
+      } finally {
+        checking = false;
+      }
+    }
+
+    $("#login-retry").addEventListener("click", verifySession);
+    verifySession();
     form.addEventListener("submit", async function (e) {
       e.preventDefault();
-      errorEl.style.display = "none";
-      const password = $("#login-pass").value;
+      if (checking || submitting || redirected) return;
+      submitting = true;
+      submit.disabled = true;
+      errorEl.hidden = true;
       try {
         const res = await fetch("/api/auth/login", {
           method: "POST",
           credentials: "include",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ password: password })
+          body: JSON.stringify({ password: $("#login-pass").value })
         });
-        if (!res.ok) {
-          errorEl.textContent = "Usuário ou senha inválidos.";
-          errorEl.style.display = "block";
+        if (res.status === 401) errorEl.textContent = "Usuário ou senha inválidos.";
+        else if (res.status === 429) errorEl.textContent = "Muitas tentativas. Aguarde antes de tentar novamente.";
+        else if (!res.ok) errorEl.textContent = "Não foi possível entrar. Tente novamente.";
+        else {
+          redirected = true;
+          location.replace(target);
           return;
         }
-        const next = new URLSearchParams(window.location.search).get("next");
-        // next só vale na mesma origem; a própria tela de login não é destino (evita open redirect e laço).
-        let target = "/admin/reviews/new.html";
-        try {
-          const u = new URL(next || target, location.origin);
-          if (u.origin === location.origin && !/^\/login(\.html)?\/?$/.test(u.pathname)) target = u.href;
-        } catch (e) {}
-        location.replace(target);
-      } catch (err) {
+        errorEl.hidden = false;
+      } catch (_) {
         errorEl.textContent = "Não foi possível entrar. Tente novamente.";
-        errorEl.style.display = "block";
+        errorEl.hidden = false;
+      } finally {
+        submitting = false;
+        if (!redirected) submit.disabled = false;
       }
     });
   }

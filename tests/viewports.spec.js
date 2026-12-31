@@ -119,13 +119,16 @@ for (const [largura, altura] of larguras) {
       });
       await page.goto(`${base}/login.html`);
       await expectNoOverflow(page, '#login-form');
+      await expect.poll(() => sessoes.length).toBeGreaterThan(0);
+      expect(sessoes[0]).toBe(401);
+      await expect(page.locator('#login-form')).toBeVisible();
       const respostaSessaoInicial = await page.evaluate(async () => {
         const resposta = await fetch('/api/auth/session');
         return resposta.status;
       });
-      sessoes.push(respostaSessaoInicial);
       await page.route('**/api/auth/login', rota => rota.fulfill({ status: 401, json: {} }));
-      await page.locator('#login-pass').fill('senha-ficticia-nao-real');
+      const senhaEfemera = `pw-${require('node:crypto').randomBytes(24).toString('hex')}`;
+      await page.locator('#login-pass').fill(senhaEfemera);
       await page.locator('#login-form button[type=submit]').click();
       await expect(page.locator('#login-error')).toContainText('Usuário ou senha inválidos.');
       await expect(page).toHaveURL(`${base}/login.html`);

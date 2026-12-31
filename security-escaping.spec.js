@@ -159,7 +159,7 @@ for (const path of ['/index.html', '/review.html?book=x']) {
     if (path.startsWith('/index')) {
       await expect(page.locator('#recent-grid .book-card')).toHaveCount(3);
       await expect(page.locator('#recent-grid')).toContainText(evil);
-      await expect(page.locator('#recent-grid .book-card').filter({hasText:'Livro aspas'})).toHaveAttribute('href', PAYLOAD);
+      await expect(page.locator('#recent-grid .book-card').filter({hasText:'Livro aspas'})).toHaveAttribute('href', '/review.html?book=quoted');
       expect(await page.locator('#recent-grid img:not(.cover)').count()).toBe(0);
       const srcs = await page.locator('#recent-grid img.cover').evaluateAll(els => els.map(e => e.getAttribute('src'))); expect(srcs).toEqual([review.image_url, review.image_url, review.image_url]);
       expect(await page.locator('#recent-grid .book-card').filter({hasText:'Livro aspas'}).locator('img:not(.cover)').count()).toBe(0);
@@ -172,7 +172,7 @@ for (const path of ['/index.html', '/review.html?book=x']) {
       await expect(page.locator('[onload]')).toHaveCount(0);
       await expect(page.locator('[data-book-cover] img.cover')).toHaveAttribute('src', review.image_url);
       await expect(page.locator('[data-sidebar]')).toContainText('Outro livro');
-      await expect(page.locator('[data-sidebar] .mini-book').filter({hasText:'Livro aspas'})).toHaveAttribute('href', PAYLOAD);
+      await expect(page.locator('[data-sidebar] .mini-book').filter({hasText:'Livro aspas'})).toHaveAttribute('href', '/review.html?book=quoted');
       expect(await page.locator('[data-sidebar] .mini-book img:not(.cover)').count()).toBe(0);
       await expect(page.locator('[data-cta-row]')).toBeHidden();
       await expect(page.locator('a[data-cta][href], a[data-affiliate][href]')).toHaveCount(0);

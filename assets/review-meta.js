@@ -112,12 +112,10 @@
    */
   function priceBlock(book) {
     if (book.priceCurrent == null) return "";
-    const apiDiscount = book.discountPct != null ? book.discountPct : null;
     let pct = null;
-    if (apiDiscount != null && apiDiscount > 0) pct = apiDiscount;
-    else if (book.pricePrevious != null && book.pricePrevious > book.priceCurrent) {
-      pct = Math.round((1 - book.priceCurrent / book.pricePrevious) * 100);
-    }
+    if (book.priceCurrent != null && book.pricePrevious != null && book.pricePrevious > 0) {
+      if (book.pricePrevious > book.priceCurrent) pct = Math.round((1 - book.priceCurrent / book.pricePrevious) * 100);
+    } else if (book.discountPct != null && book.discountPct > 0) pct = Math.round(book.discountPct);
     const hasDiscount = pct != null && pct > 0 && book.priceCurrent < book.priceOriginal - 0.005;
     const rows = hasDiscount
       ? '<div class="price-row">' +
@@ -132,9 +130,7 @@
   }
 
   function bookCard(book, opts) {
-    const external = !!book.affiliate_url;
-    const href = external ? book.affiliate_url : "review.html?book=" + encodeURIComponent(book.slug);
-    const attrs = external ? ' target="_blank" rel="sponsored nofollow noopener"' : "";
+    const href = "/review.html?book=" + encodeURIComponent(book.slug);
     const author = book.author
       ? '<p class="author">Resenha por ' + escapeHTML(book.author) + '</p>'
       : '<p class="author author-neutral">Autor da review não informado</p>';
@@ -155,7 +151,7 @@
       ? '<img class="cover" src="' + escapeHTML(book.cover) + '" alt="Capa de ' + escapeHTML(book.title || "livro") + '" loading="lazy">'
       : '<span class="cover-fallback" aria-hidden="true">' + escapeHTML(book.initials) + "</span>";
     return (
-      '<a class="book-card" href="' + escapeHTML(href) + '"' + attrs + ">" +
+      '<a class="book-card" href="' + escapeHTML(href) + '"' + ">" +
         '<div class="cover-wrap">' + cover + "</div>" +
         '<div class="book-card-body">' +
           "<h3>" + escapeHTML(book.title || "Sem título") + "</h3>" +
@@ -170,17 +166,15 @@
   }
 
   function hasDiscountPct(book) {
-    if (book.discountPct != null && book.discountPct > 0) return Math.round(book.discountPct);
-    if (book.pricePrevious != null && book.pricePrevious > book.priceCurrent) {
+    if (book.priceCurrent != null && book.pricePrevious != null && book.pricePrevious > 0) {
+      if (book.pricePrevious <= book.priceCurrent) return 0;
       return Math.round((1 - book.priceCurrent / book.pricePrevious) * 100);
     }
-    return 0;
+    return book.discountPct != null && book.discountPct > 0 ? Math.round(book.discountPct) : 0;
   }
 
   function slideMarkup(book, index, count) {
-    const external = !!book.affiliate_url;
-    const href = external ? book.affiliate_url : "review.html?book=" + encodeURIComponent(book.slug);
-    const attrs = external ? ' target="_blank" rel="sponsored nofollow noopener"' : "";
+    const href = "/review.html?book=" + encodeURIComponent(book.slug);
     const author = book.author
       ? '<p class="author">Resenha por ' + escapeHTML(book.author) + '</p>'
       : '<p class="author author-neutral">Autor da review não informado</p>';
@@ -211,7 +205,7 @@
           author +
           '<div class="rating-row">' + rating + discountMarkup + "</div>" +
           '<div class="slide-actions">' +
-            '<a class="btn btn-primary btn-sm" href="' + escapeHTML(href) + '"' + attrs + ">Ver review</a>" +
+            '<a class="btn btn-primary btn-sm" href="' + escapeHTML(href) + '">Ver review</a>' +
             price +
           "</div>" +
         "</div>" +
@@ -220,9 +214,7 @@
   }
 
   function miniBookMarkup(book) {
-    const external = !!book.affiliate_url;
-    const href = external ? book.affiliate_url : "review.html?book=" + encodeURIComponent(book.slug);
-    const attrs = external ? ' target="_blank" rel="sponsored nofollow noopener"' : "";
+    const href = "/review.html?book=" + encodeURIComponent(book.slug);
     const cover = book.cover
       ? '<img class="cover" src="' + escapeHTML(book.cover) + '" alt="Capa de ' + escapeHTML(book.title || "livro") + '" loading="lazy">'
       : '<span class="cover-fallback" aria-hidden="true">' + escapeHTML(book.initials) + "</span>";
@@ -234,7 +226,7 @@
       : starsHTML(book.reviewerRating) +
         '<span class="rating-meta">' + book.reviewerRating.toFixed(1) + "/5</span>";
     return (
-      "<li><a class=\"mini-book\" href=\"" + escapeHTML(href) + "\"" + attrs + ">" +
+      "<li><a class=\"mini-book\" href=\"" + escapeHTML(href) + "\"" + ">" +
         '<div class="cover-wrap mini-cover">' + cover + "</div>" +
         '<span class="mini-book-text">' +
           "<b>" + escapeHTML(book.title || "Sem título") + "</b>" +
