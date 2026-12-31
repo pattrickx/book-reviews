@@ -41,3 +41,17 @@ def publication_blockers(review: dict, book: Optional[dict]) -> list[str]:
             reasons.append(REASON_AFFILIATE_TAG_MISMATCH)
 
     return reasons
+
+
+def content_blockers(review: dict) -> list[str]:
+    """Retorna bloqueios de conteúdo, em ordem estável e sem validar dados do livro."""
+    reasons: list[str] = []
+    if (review.get("reviewer_rating") or 0) < 1:
+        reasons.append("rating_missing")
+    title = review.get("review_title")
+    if not isinstance(title, str) or not title.strip():
+        reasons.append("review_title_missing")
+    body = review.get("review_body")
+    if not isinstance(body, str) or len(body.strip()) < 200:
+        reasons.append("review_body_short")
+    return reasons

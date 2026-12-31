@@ -18,6 +18,18 @@ async def session_status(_: None = Depends(require_session)):
     return {"ok": True}
 
 
+@router.post("/logout")
+async def logout(response: Response):
+    response.delete_cookie(
+        key=SESSION_COOKIE_NAME,
+        path="/",
+        secure=True,
+        httponly=True,
+        samesite="strict",
+    )
+    return {"ok": True}
+
+
 @router.post("/login", response_model=LoginResponse)
 async def login(body: LoginRequest, response: Response) -> LoginResponse:
     try:

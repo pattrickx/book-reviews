@@ -147,6 +147,9 @@ class _FakeTable:
         self.rows.append(row)
         return self
 
+    def order(self, *a, **k):
+        return self
+
     def range(self, start, end):
         """Define range for next execute call (inclusive, 0-indexed)."""
         self._range = (start, end)
