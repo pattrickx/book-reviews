@@ -30,7 +30,7 @@ curl -sf "$BASE/health" >/dev/null 2>&1 || { bad "/health never responded"; dock
 
 echo "== HTTP matrix (expect 200) =="
 for p in / /index.html /review.html /login.html /admin/reviews/new.html \
-         /assets/app.js /assets/style.css /assets/data.js /health; do
+         /assets/app.js /assets/style.css /assets/review-meta.js /health; do
   c=$(code "$BASE$p")
   [ "$c" = "200" ] && ok "$p -> 200" || bad "$p -> $c (expected 200)"
 done

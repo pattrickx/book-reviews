@@ -15,7 +15,7 @@ const paginas = new Map([
   ['/admin/reviews/new.html', 'admin/reviews/new.html'],
   ['/admin/reviews/edit.html', 'admin/reviews/edit.html'],
   ['/robots.txt', 'robots.txt'],
-  ['/sitemap.xml', 'sitemap.xml']
+  ['/sitemap.xml', 'assets/sitemap.xml']
 ]);
 const tipos = {
   '.html': 'text/html; charset=utf-8',
