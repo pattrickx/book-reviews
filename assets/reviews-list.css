@@ -29,7 +29,8 @@
 .ordem-dir svg { width: 14px; height: 14px; }
 .ordem-dir.desc svg { transform: rotate(180deg); }
 .resumo { margin: 20px 4px 12px; font-size: .92rem; color: var(--muted-texto); scroll-margin-top: 96px; }
-.resumo:focus { outline: none; }
+.resumo:focus:not(:focus-visible) { outline: none; }
+.resumo:focus-visible { outline: 3px solid var(--rosa-texto); outline-offset: 2px; }
 .resumo b { color: var(--ink); }
  .lista-painel { background: var(--paper); border: 2px solid var(--borda); border-radius: var(--raio); box-shadow: var(--sombra-soft); }
 .lista { width: 100%; border-collapse: collapse; table-layout: fixed; }
