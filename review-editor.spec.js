@@ -519,6 +519,92 @@ test('Descartar após PATCH bem-sucedido volta à base salva e Desfazer restaura
   await expect(page.locator('#estrelas [data-nota="5"]')).toHaveAttribute('aria-pressed', 'true');
 });
 
+test('busca aguarda resposta e preserva edição de preço inválido durante request', async ({ page }) => {
+  await abrirEdicao(page);
+  let resolver;
+  await page.route('**/api/affiliate/extract', route => new Promise(resolve => {
+    resolver = async () => { await route.fulfill({ status: 200, json: achado({ current_price: 18.5 }) }); resolve(); };
+  }));
+  await page.locator('#price_current').fill('quarenta');
+  await page.locator('#affiliate_url').fill(LINK_B);
+  const request = page.locator('#buscar').click();
+  await expect.poll(() => Boolean(resolver)).toBeTruthy();
+  await page.locator('#price_current').fill('cinquenta');
+  await page.locator('#price_previous').fill('sessenta');
+  await expect(page.locator('#salvar')).toBeDisabled();
+  await expect(page.locator('#price_previous')).toHaveValue('sessenta');
+  const resposta = page.waitForResponse(r => new URL(r.url()).pathname === '/api/affiliate/extract' && r.status() === 200);
+  await resolver();
+  await resposta;
+  await request;
+  await expect(page.locator('#busca-situacao')).toContainText('Preenchemos');
+  await expect(page.locator('#price_current')).toHaveValue('cinquenta');
+  await expect(page.locator('#price_previous')).toHaveValue('sessenta');
+  await page.locator('#salvar').click();
+  await expect(page.locator('#erro-price_current')).toBeVisible();
+  await expect(page.locator('#price_current')).toHaveValue('cinquenta');
+  await expect(page.locator('#price_current')).toHaveAttribute('aria-invalid', 'true');
+  await expect(page.locator('#price_previous')).toHaveValue('sessenta');
+  await expect(page.locator('#price_previous')).toHaveAttribute('aria-invalid', 'true');
+});
+
+test('Desfazer restaura só campos aplicados e preserva preço editado durante busca', async ({ page }) => {
+  await abrirEdicao(page);
+  let resolver;
+  await page.route('**/api/affiliate/extract', route => new Promise(resolve => {
+    resolver = async () => { await route.fulfill({ status: 200, json: achado({ name: 'Livro B', current_price: 18.5, previous_price: 29.9 }) }); resolve(); };
+  }));
+  await page.locator('#price_previous').fill('30.00');
+  await page.locator('#book_isbn').fill(' 978 1234567890 ');
+  await page.locator('#affiliate_url').fill(LINK_B);
+  const request = page.locator('#buscar').click();
+  await expect.poll(() => Boolean(resolver)).toBeTruthy();
+  await page.locator('#price_current').fill('20.00');
+  const resposta = page.waitForResponse(r => new URL(r.url()).pathname === '/api/affiliate/extract' && r.status() === 200);
+  await resolver();
+  await resposta;
+  await request;
+  await expect(page.locator('#book_title')).toHaveValue('Livro B');
+  await expect(page.locator('#price_previous')).toHaveValue(/29,9/);
+  await expect(page.locator('#book_isbn')).toHaveValue('9781234567890');
+  await expect(page.locator('#price_current')).toHaveValue('20.00');
+  await page.locator('#busca-desfazer').click();
+  await expect(page.locator('#book_title')).toHaveValue('Livro A');
+  await expect(page.locator('#price_current')).toHaveValue('20.00');
+  await expect(page.locator('#price_previous')).toHaveValue('30.00');
+  await expect(page.locator('#book_isbn')).toHaveValue(' 978 1234567890 ');
+});
+
+test('busca do mesmo ASIN sem preço anterior limpa o valor prévio', async ({ page }) => {
+  await abrirEdicao(page, registro({ price_previous: 30 }));
+  await page.route('**/api/affiliate/extract', async route => {
+    expect(route.request().postDataJSON()).toEqual({ url: LINK_A });
+    await route.fulfill({ status: 200, json: achado({ current_price: 18.5, previous_price: null }) });
+  });
+  await page.locator('#affiliate_url').fill(LINK_A);
+  await page.locator('#buscar').click();
+  await expect(page.locator('#busca-situacao')).toContainText('Preenchemos');
+  await expect(page.locator('#price_previous')).toHaveValue('');
+});
+
+test('link anterior após Desfazer conserva ASIN e título altera só via PATCH parcial', async ({ page }) => {
+  await abrirEdicao(page);
+  await page.route('**/api/affiliate/extract', route => route.fulfill({ status: 200, json: achado({ name: 'Livro B' }) }));
+  await page.locator('#affiliate_url').fill(LINK_B);
+  await page.locator('#buscar').click();
+  await expect(page.locator('#busca-situacao')).toContainText('Preenchemos');
+  await page.locator('#busca-desfazer').click();
+  await page.locator('#affiliate_url').fill(LINK_A);
+  let patch;
+  await page.route('**/api/reviews/livro-exemplo', route => route.request().method() === 'PATCH'
+    ? (patch = route.request().postDataJSON(), route.fulfill({ status: 200, json: registro({ ...patch, asin: 'B000000001' }) }))
+    : route.continue());
+  await page.locator('#review_title').fill('Título sem troca');
+  await page.locator('#salvar').click();
+  await expect.poll(() => patch).toBeTruthy();
+  expect(patch).toEqual({ review_title: 'Título sem troca' });
+});
+
 test('rascunho v1 converte para formato v2 após recarga', async ({ page }) => {
   await mockSessao(page);
   await page.route('**/api/reviews?*', route => route.fulfill({ status: 200, json: { items: [] } }));

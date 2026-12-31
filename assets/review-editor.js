@@ -208,6 +208,15 @@
     return Object.fromEntries([...$("form").querySelectorAll("input, textarea")].map((el) => [el.id, el.value]));
   }
 
+  function estadoBruto() {
+    return {
+      campos: capturarRaw(),
+      capa: { digitada: $("image_url").value, atual: capaAtual, limpar: limparCapa }
+    };
+  }
+
+  const urlEfetivaCapa = () => limparCapa ? "" : $("image_url").value.trim() || capaAtual || "";
+
   function voltarAoLogin() {
     let stored = false;
     try {
@@ -245,7 +254,7 @@
     v.book_isbn = $("book_isbn").value.replace(/[-\s]/g, "").toUpperCase() || null;
     v.price_current = preco("price_current");
     v.price_previous = preco("price_previous");
-    v.image_url = limparCapa ? null : $("image_url").value.trim() || capaAtual;
+    v.image_url = urlEfetivaCapa() || null;
     return v;
   }
 
@@ -283,14 +292,13 @@
   /* ---------- Reflexos na página ---------- */
 
   function pintarCapa() {
-    const digitada = $("image_url").value.trim();
-    const endereco = digitada || capaAtual;
+    const endereco = urlEfetivaCapa();
     const titulo = $("book_title").value.trim();
     capaQuebrada = false;
     $("capa").className = "cover-wrap";
     $("capa").innerHTML = '<span class="cover-fallback" aria-hidden="true">' + (titulo ? esc(Meta.normalize({ book_title: titulo }).initials) : "Sem capa") + "</span>";
     $("capa-trocar").textContent = endereco ? "Trocar capa" : "Adicionar capa";
-    $("capa-ajuda").textContent = capaAtual ? "Deixe vazio para manter a capa atual." : "Opcional.";
+    $("capa-ajuda").textContent = limparCapa ? "A capa salva será removida ao salvar." : capaAtual ? "Deixe vazio para manter a capa atual." : "Opcional.";
     const enderecoValido = (() => { try { const u = new URL(endereco); return u.protocol === "https:" && !u.username && !u.password; } catch (_) { return false; } })();
     $("capa-limpar").hidden = !capaAtual || limparCapa;
     if (!endereco || !enderecoValido) return;
@@ -409,8 +417,8 @@
     erro("affiliate_url", link.erro || "");
     if (link.erro) { $("affiliate_url").focus(); return; }
 
-    const antes = ler();
-    const linkSolicitado = link.url;
+    const rawAntes = estadoBruto();
+    const capaAntes = rawAntes.capa;
     const asinAntes = asinBuscado;
     const seqBusca = (buscar.seq = (buscar.seq || 0) + 1);
     buscando = true;
@@ -446,15 +454,15 @@
     const raw = resposta.product || {};
     const achado = { book_title: raw.name, price_current: raw.current_price, price_previous: raw.previous_price, image_url: raw.image_url, book_author: raw.book_author, book_year: raw.book_year, book_isbn: raw.book_isbn, book_genre: raw.book_genre };
     const agora = ler();
+    const rawAgora = estadoBruto();
+    const camposEditadosDuranteBusca = new Set(DO_LIVRO.filter((c) => c !== "image_url" && rawAgora.campos[c] !== rawAntes.campos[c]));
+    const capaEditadaDuranteBusca = rawAgora.campos.image_url !== rawAntes.campos.image_url || rawAgora.capa.atual !== capaAntes.atual || rawAgora.capa.limpar !== capaAntes.limpar;
     const outroLivro = asinAntes !== null && asinAntes !== link.asin;
     const novos = {};
     DO_LIVRO.forEach(function (c) {
-      // O que foi digitado durante a busca vale mais do que o resultado dela.
-      if (!Object.is(agora[c], antes[c])) return;
-      // Dado que não veio só é apagado se era de outro livro; o preço anterior acompanha sempre o atual.
+      if (c === "image_url" ? capaEditadaDuranteBusca : camposEditadosDuranteBusca.has(c)) return;
       if (achado[c] != null || outroLivro || c === "price_previous") novos[c] = achado[c];
     });
-    const anteriores = Object.fromEntries(Object.keys(novos).map((c) => [c, agora[c]]));
     const vieram = DO_LIVRO.filter((c) => c in novos && achado[c] != null);
     const vazios = DO_LIVRO.filter((c) => c !== "price_previous" && achado[c] == null && (c in novos ? novos[c] : agora[c]) == null);
 
@@ -462,10 +470,24 @@
     vieram.forEach((c) => { if (c !== "image_url") $(c).classList.add("preenchido"); });
     asinBuscado = link.asin;
     pintar();
+    const rawDepois = estadoBruto();
     situacaoBusca("Preenchemos " + listar(vieram) + "." + (vazios.length ? " Não encontramos " + listar(vazios) + ": preencha se quiser ou deixe em branco." : " Confira e mude o que precisar."), false, function () {
-      preencher(anteriores);
-      asinBuscado = asinAntes;
-      pintar();
+      const rawAtual = estadoBruto();
+      Object.keys(novos).forEach((c) => {
+        const restaurar = c === "image_url"
+          ? rawAtual.campos.image_url === rawDepois.campos.image_url && rawAtual.capa.atual === rawDepois.capa.atual && rawAtual.capa.limpar === rawDepois.capa.limpar
+          : rawAtual.campos[c] === rawDepois.campos[c];
+        if (!restaurar) return;
+        if (c === "image_url") {
+          $("image_url").value = capaAntes.digitada; capaAtual = capaAntes.atual; limparCapa = capaAntes.limpar;
+        } else {
+          $(c).value = rawAntes.campos[c];
+          $(c).classList.remove("preenchido");
+        }
+        erro(c, "");
+      });
+      if (asinBuscado === link.asin) asinBuscado = asinAntes;
+      pintarCapa(); ajustarTodos(); pintar();
       situacaoBusca("Busca desfeita. Os campos voltaram ao que eram.");
       $("buscar").focus();
     });
@@ -516,7 +538,9 @@
       base = snap;
       asinSalvo = asinBuscado;
       capaAtual = v.image_url;
+      limparCapa = false;
       $("image_url").value = "";
+      pintarCapa();
       abrirCapa(false);
       document.querySelectorAll(".preenchido").forEach((c) => c.classList.remove("preenchido"));
       situacaoBusca(TEXTOS.dica);
@@ -575,7 +599,7 @@
   $("buscar").addEventListener("click", buscar);
   $("busca-desfazer").addEventListener("click", () => desfazerBusca());
   $("image_url").addEventListener("input", function () { limparCapa = false; pintarCapa(); });
-  $("capa-limpar").addEventListener("click", function () { limparCapa = true; $("image_url").value = ""; pintarCapa(); pintar(); });
+  $("capa-limpar").addEventListener("click", function () { limparCapa = true; $("image_url").value = ""; pintarCapa(); pintar(); $("capa-trocar").focus(); });
   $("book_title").addEventListener("change", pintarCapa);
   $("estrelas").addEventListener("click", function (e) {
     const b = e.target.closest("[data-nota]");
