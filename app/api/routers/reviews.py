@@ -407,9 +407,7 @@ async def update_review(slug: str, changes: ReviewUpdate) -> Review:
                     for field in guard:
                         value = persisted.get(field)
                         rollback = rollback.is_(field, "null") if value is None else rollback.eq(field, value)
-                    if kind == "new":
-                        # Conservar a casca pending; não deletar por causa da FK/cascade.
-                        rollback = rollback.eq("extraction_status", persisted.get("extraction_status", "pending"))
+                    # Linha mantida mesmo se extração alterou status; guarda é por unidade.
                     rollback.execute()
                 except Exception as rollback_exc:
                     logging.getLogger(__name__).error("Falha na compensação: %s", type(rollback_exc).__name__)

@@ -121,6 +121,37 @@ def test_nova_linha_de_book_insert_e_rollback_em_falha_review(api):
     assert reviews.rows[0]["asin"] == "B000TEST01"
 
 
+def test_rollback_book_preserva_extracao_concorrente_e_limpa_campos_do_patch(api):
+    client, reviews, books, _ = api
+
+    def concurrent_extract_then_fail(operation, payload):
+        if operation == "update":
+            new_book = next(row for row in books.rows if row["asin"] == "B000TEST02")
+            new_book.update(title="Título extraído", extraction_status="verified",
+                            extracted_at="2026-02-01T12:00:00Z")
+            raise RuntimeError("segredo")
+
+    reviews._before_write = concurrent_extract_then_fail
+    response = client.patch("/api/reviews/livro-original", json={
+        "affiliate_url": "https://amazon.com.br/dp/B000TEST02?tag=novo-20",
+        "book_genre": "Mistério", "price_current": 9, "price_previous": 12,
+    })
+
+    assert response.status_code == 503
+    assert response.json() == {"detail": "Falha ao gravar review"}
+    new_book = next(row for row in books.rows if row["asin"] == "B000TEST02")
+    assert new_book.get("book_genre") is None
+    assert new_book.get("price_current") is None
+    assert new_book.get("price_previous") is None
+    assert new_book.get("discount_pct") is None
+    assert new_book["title"] == "Título extraído"
+    assert new_book["extraction_status"] == "verified"
+    assert new_book["extracted_at"] == "2026-02-01T12:00:00Z"
+    assert new_book["id"]
+    assert reviews.rows[0]["asin"] == "B000TEST01"
+    assert reviews.rows[0]["book_id"] == "b1"
+
+
 def test_resposta_vazia_de_update_reverte_book(api):
     client, reviews, books, _ = api
     before = dict(books.rows[0])
