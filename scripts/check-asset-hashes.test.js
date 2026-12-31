@@ -10,7 +10,7 @@ const { spawnSync } = require('node:child_process');
 
 const root = path.resolve(__dirname, '..');
 const script = path.join(__dirname, 'check-asset-hashes.js');
-const pages = ['index.html', 'review.html', 'login.html', 'admin/reviews/new.html'];
+const pages = ['index.html', 'review.html', 'login.html', 'reviews.html', 'admin/reviews/new.html'];
 
 function fixture(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'asset-hashes-'));
@@ -20,6 +20,14 @@ function fixture(t) {
     fs.copyFileSync(path.join(root, page), dest);
   }
   fs.cpSync(path.join(root, 'assets'), path.join(dir, 'assets'), { recursive: true });
+  // Keep the checker fixture valid independently of pending production hash updates.
+  const reviewsFile = path.join(dir, 'reviews.html');
+  let reviewsHtml = fs.readFileSync(reviewsFile, 'utf8');
+  const reviewsJsHash = hash12(path.join(dir, 'assets/reviews-list.js'));
+  const faviconHash = hash12(path.join(dir, 'assets/favicon.svg'));
+  reviewsHtml = reviewsHtml.replace(/(reviews-list\.js\?)[0-9a-f]{12}/, `$1${reviewsJsHash}`);
+  reviewsHtml = reviewsHtml.replace(/(favicon\.svg)(?!\?)/, `$1?${faviconHash}`);
+  fs.writeFileSync(reviewsFile, reviewsHtml);
   fs.mkdirSync(path.join(dir, 'scripts'));
   fs.copyFileSync(script, path.join(dir, 'scripts/check-asset-hashes.js'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));

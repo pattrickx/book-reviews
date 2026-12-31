@@ -2,6 +2,7 @@ const { test, expect } = require('@playwright/test');
 
 const base = process.env.LB_BASE;
 const larguras = [[360, 800], [390, 844], [768, 1024], [1280, 800]];
+const largurasReviews = [320, 360, 390, 768, 1024, 1240, 1440];
 const capa = 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg"/>';
 const review1 = {
   slug: 'fixture-book',
@@ -48,6 +49,50 @@ for (const [largura, altura] of larguras) {
 
     test.afterEach(async ({ page }) => {
       expect(errosDaPagina.get(page)).toEqual([]);
+    });
+
+    test('reviews: sete larguras, conteúdo da API e sem overflow', async ({ page }) => {
+      await page.route('**/api/auth/session', rota => rota.fulfill({
+        status: 401,
+        json: { detail: 'Unauthorized' }
+      }));
+      const item = {
+        slug: 'review-longa',
+        book_title: 'Livro com título deliberadamente longo para testar quebra de linha sem overflow',
+        review_title: 'Uma resenha cuja descrição de teste confirma o conteúdo carregado pela API',
+        review_body: 'Texto de resenha longo usado como fixture de viewport.',
+        book_author: 'Autora de exemplo',
+        author_name: 'Pessoa revisora',
+        reviewer_rating: 4,
+        image_url: capa,
+        price_current: 39.9,
+        price_previous: 49.9,
+        discount_pct: 20,
+        created_at: '2026-01-02T12:00:00.000Z',
+        status: 'published'
+      };
+      await page.route('**/api/reviews?**', rota => rota.fulfill({
+        json: { items: [item], total: 1, page: 1, limit: 100, last_page: 1 }
+      }));
+      for (const largura of largurasReviews) {
+        await page.setViewportSize({ width: largura, height: 900 });
+        await page.goto(`${base}/reviews`);
+        await expect(page.locator('#painel')).toBeVisible();
+        await expect(page.getByText(item.book_title, { exact: true })).toBeVisible();
+        await expect(page.getByText(item.review_title, { exact: true })).toBeVisible();
+        await expect.poll(() => page.evaluate(() =>
+          document.documentElement.scrollWidth <= document.documentElement.clientWidth
+        )).toBe(true);
+        if (largura <= 390) {
+          const alvos = page.locator('#busca, #busca-limpar, .filtros button, .paginacao button');
+          for (const alvo of await alvos.all()) {
+            if (await alvo.isVisible()) {
+              const box = await alvo.boundingBox();
+              expect(box.height, `alvo ${await alvo.evaluate(el => el.id || el.className)}`).toBeGreaterThanOrEqual(44);
+            }
+          }
+        }
+      }
     });
 
     test('home: carregando', async ({ page }) => {

@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Reviews de livros — Livrinho</title>
+  <meta name="description" content="Encontre e explore reviews de livros no Livrinho. Busque por título, autor ou review e organize os resultados.">
+  <meta name="robots" content="index, follow">
+  <link rel="canonical" href="https://livrinhos.shrimpdev.com/reviews">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Quicksand:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg?30f0337ea163">
+  <link rel="stylesheet" href="/assets/style.css?74aa02a67e10">
+  <link rel="stylesheet" href="/assets/comum.css?7244735f5208">
+  <link rel="stylesheet" href="/assets/reviews-list.css?68cf614fdf05">
+  <script defer src="/assets/review-meta.js?dab3edcec1c2"></script>
+  <script defer src="/assets/comum.js?21bded27754b"></script>
+  <script defer src="/assets/reviews-list.js?ec4f7e40e596"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="logo" href="/" aria-label="Livrinho — início">
+        <span class="logo-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg></span>
+        <span class="logo-texto">Livrinho</span>
+      </a>
+      <nav class="nav" aria-label="Navegação principal">
+        <a class="nav-link nav-inicio" href="/">Início</a>
+        <a class="nav-link active" href="/reviews" aria-current="page">Reviews</a>
+        <a class="nav-link" href="/admin/reviews/new.html" aria-label="Escrever review"><span aria-hidden="true">Escrever</span><span class="nav-extra" aria-hidden="true"> review</span></a>
+        <a class="nav-link" data-entrar href="/login.html">Entrar</a>
+      </nav>
+    </div>
+  </header>
+  <main class="wrap">
+    <div class="lista-head">
+      <nav class="breadcrumb" aria-label="Você está em">
+        <a href="/">Início</a><span class="sep" aria-hidden="true">/</span><span aria-current="page">Reviews</span>
+      </nav>
+      <h1>Todos os reviews</h1>
+      <p data-so-visitante>Encontre um review pelo livro ou pelo título e coloque a lista na ordem que ajuda você a escolher.</p>
+    </div>
+    <form class="filtros" id="filtros" role="search">
+      <div class="busca">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.800-3.800"></path></svg>
+        <label class="sr-only" for="busca">Buscar reviews</label>
+        <input id="busca" name="q" type="search" autocomplete="off" spellcheck="false" maxlength="120">
+        <button class="busca-limpar" id="limpar" type="button" aria-label="Limpar busca" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg></button>
+      </div>
+      <div class="escopo" role="radiogroup" aria-label="Buscar em">
+        <label><input type="radio" name="em" value="tudo" checked><span>Tudo</span></label>
+        <label><input type="radio" name="em" value="livro"><span>Livro</span></label>
+        <label><input type="radio" name="em" value="review"><span>Título do review</span></label>
+      </div>
+      <div class="ordem">
+        <div class="seletor"><label class="sr-only" for="ordenar">Ordenar por</label><select id="ordenar"></select><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></div>
+        <button class="ordem-dir" id="direcao" type="button"></button>
+      </div>
+    </form>
+    <p class="resumo" id="resumo" role="status" aria-live="polite" aria-atomic="true" aria-busy="true" tabindex="-1">Carregando reviews…</p>
+    <div class="lista-painel" id="painel" aria-busy="true" aria-label="Reviews carregando"></div>
+    <div class="paginacao" id="paginacao" hidden>
+      <div class="por-pagina"><label for="por">Mostrar</label><div class="seletor"><select id="por"></select><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></div><span>por página</span></div>
+      <nav class="paginas" id="paginas" aria-label="Páginas"></nav>
+    </div>
+    <p class="aviso-preco" id="aviso-preco" hidden>Preços e descontos foram capturados na Amazon quando o livro foi cadastrado e podem ter mudado.</p>
+  </main>
+  <div class="toast" id="toast" role="status" hidden></div>
+  <footer class="site-footer"><div class="wrap footer-inner"><span class="footer-mark">Livrinho</span><span>Livrinho — Reviews de livros.</span><span><a href="/">Voltar para o início</a></span></div></footer>
+</body>
+</html>
