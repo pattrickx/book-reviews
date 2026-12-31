@@ -47,6 +47,16 @@ html.logado [data-so-visitante] { display: none !important; }
   .nav-inicio, .nav-extra { display: none; }
 }
 
+/* A10: targets belong to the controls themselves, without enlarging hit areas over neighbors. */
+.logo { min-inline-size: 44px; min-height: 44px; }
+.logo-mark { width: 36px; height: 36px; }
+
+@media (max-width: 768px), (pointer: coarse) {
+  .site-header .nav-link { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
+  .site-header .nav [data-sair], .site-header .nav [data-entrar] { min-width: 44px; }
+  .breadcrumb a { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; padding-inline: 4px; }
+  .site-footer a { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; padding-inline: 4px; }
+}
 @media (max-width: 420px) {
   html.logado .logo-texto { display: none; }
 }

@@ -58,7 +58,7 @@
 .livro-celula .cover-fallback { font-size: 1rem; padding: 4px; color: var(--ink); text-shadow: none; }
 .livro-link { min-width: 0; overflow-wrap: anywhere; font-size: .98rem; font-weight: 700; line-height: 1.25; text-decoration: none; }
 .livro-link:hover, .clicavel tr:hover .livro-link { color: var(--rosa-texto); }
-.clicavel .livro-link::after { content: ""; position: absolute; inset: 0; z-index: 1; }
+.clicavel .livro-link::after { content: ""; position: absolute; inset: 0; z-index: 3; }
 .clicavel .livro-link:focus-visible { outline: none; }
 .clicavel .livro-link:focus-visible::after { outline: 3px solid var(--rosa-texto); outline-offset: -4px; border-radius: 14px; }
 .review-nome { margin: 0; font-weight: 700; line-height: 1.3; }
@@ -184,4 +184,23 @@ mark { background: #ffe1a3; color: inherit; border-radius: 4px; padding: 0 1px; 
 @media (max-width: 640px) {
   .nota-pop button { flex-basis: 38px; width: 38px; }
   .lista td.col-data { font-size: .8rem; }
+}
+@media (max-width: 768px), (pointer: coarse) {
+  /* O pseudo-elemento do visitante cobre o cartão; logado recebe alvo próprio. */
+  .lista .livro-link { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; }
+  /* Busca e limpar são caixas independentes, sem alvos de toque sobrepostos. */
+  .busca { display: flex; align-items: center; gap: 8px; }
+  .busca input { flex: 1 1 auto; min-width: 0; padding-right: 12px; }
+  .busca-limpar { position: static; flex: 0 0 44px; border: 2px solid var(--borda); background: var(--paper); }
+  .busca-limpar[hidden] { display: none; }
+  .editavel, .review-editar, .paginas button, .ordem-dir { min-height: 44px; }
+  /* A margem negativa do alvo inline invade o alvo vizinho pela borda inferior. */
+  .editavel { min-inline-size: 44px; margin-block: 0; margin-inline: 0; }
+  .ordem select, .por-pagina select, .busca input { min-height: 44px; }
+  .editor-genero select, .editor-genero button { box-sizing: border-box; min-width: 44px; min-height: 44px; max-width: 100%; }
+  .editor-genero select { width: 100%; }
+  .lista td.col-genero:has(.editor-genero) { flex-basis: 100%; }
+  .lista td.col-genero .editor-genero { position: static; width: min(200px, 100%); transform: none; }
+  .nota-pop { flex-wrap: wrap; }
+  .nota-pop button { flex: 1 1 44px; width: auto; min-width: 44px; min-height: 44px; }
 }

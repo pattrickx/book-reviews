@@ -88,8 +88,14 @@ body[data-modo] .site-header .nav-link.active { color: var(--ink); }
   .capa-trocar { display: flex; width: auto; margin: 12px auto 0; }
   .vivo { width: calc(100% + 16px); margin-left: -8px; margin-right: -8px; padding: 10px 12px; }
 }
+@media (max-width: 768px), (pointer: coarse) {
+  body[data-modo] .barra .btn, body[data-modo] .busca-acao .btn { min-height: 44px; }
+  body[data-modo] .busca-desfazer, body[data-modo] .capa-trocar { min-height: 44px; }
+  body[data-modo] #form input, body[data-modo] #form select, body[data-modo] #form button { min-height: 44px; }
+  body[data-modo] #form textarea:not(.vivo) { min-height: 44px; }
+}
+
 @media (max-width: 640px) {
-  #form input, #form textarea, #form button, .busca-desfazer { min-height: 44px; }
   .busca-livro { padding: 16px; }
   .busca-acao { flex-direction: column; align-items: stretch; }
   .busca-desfazer { margin: 0; align-self: flex-start; margin-left: -12px; }
