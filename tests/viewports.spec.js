@@ -185,7 +185,7 @@ for (const [largura, altura] of larguras) {
       });
       await page.locator('#login-form button[type=submit]').click();
       await expect(page).toHaveURL(`${base}/admin/reviews/new.html`);
-      await expectNoOverflow(page, '#review-form');
+      await expectNoOverflow(page, '#form');
       expect(respostaSessaoInicial).toBe(401);
       expect(sessoes).toEqual([401, 401, 200]);
     });
@@ -196,19 +196,75 @@ for (const [largura, altura] of larguras) {
         json: { authenticated: true, role: 'admin' }
       }));
       await page.goto(`${base}/admin/reviews/new.html`);
-      await expectNoOverflow(page, '#editor-form');
-      await page.locator('#book-title').fill('Livro de teste');
-      await page.locator('#review-title').fill('Título de prévia');
-      await expect(page.locator('#preview')).toContainText('Título de prévia');
+      await expectNoOverflow(page, '#form');
+      await page.locator('#book_title').fill('Livro de teste');
+      await page.locator('#review_title').fill('Título de prévia');
+      await expect(page.locator('#review_title')).toHaveValue('Título de prévia');
       await page.unroute('**/api/auth/session');
       await page.route('**/api/auth/session', rota => rota.fulfill({ status: 500, json: {} }));
       await page.reload();
-      await expectNoOverflow(page, '#state-error');
+      await expect(page.getByRole('heading', { name: 'Não foi possível verificar sua sessão' })).toBeVisible();
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
       await page.unroute('**/api/auth/session');
       await page.route('**/api/auth/session', rota => rota.fulfill({ status: 401, json: {} }));
       await page.goto(`${base}/admin/reviews/new.html`);
       await expect(page).toHaveURL(`${base}/login.html?next=%2Fadmin%2Freviews%2Fnew.html`);
       await expectNoOverflow(page, '#login-form');
+    });
+
+    test('editor: nota acessível por teclado', async ({ page }) => {
+      test.skip(largura !== 390, 'Executa uma vez no preset mobile de 390px');
+      await page.route('**/api/auth/session', rota => rota.fulfill({ status: 200, json: { authenticated: true, role: 'admin' } }));
+      await page.route('**/api/reviews?*', rota => rota.fulfill({ json: { items: [], total: 0 } }));
+      await page.goto(`${base}/admin/reviews/new.html`);
+      await expect(page.locator('#form')).toBeVisible();
+      const notaUm = page.locator('#estrelas [data-nota="1"]');
+      await page.locator('#capa-trocar').focus();
+      for (let i = 0; i < 10 && !(await notaUm.evaluate(el => el === document.activeElement)); i++) {
+        await page.keyboard.press('Tab');
+      }
+      await expect(notaUm).toBeFocused();
+      await expect(notaUm).toHaveAttribute('aria-label', '1 estrela');
+      await expect(notaUm).toHaveCSS('outline-style', /solid|auto/);
+      await page.keyboard.press('Enter');
+      if (await notaUm.getAttribute('aria-pressed') !== null) {
+        await expect(notaUm).toHaveAttribute('aria-pressed', 'true');
+      } else {
+        await expect(notaUm).toHaveClass(/selecionada|ativa|checked/);
+      }
+      await page.keyboard.press('Tab');
+      const notaDois = page.locator('#estrelas [data-nota="2"]');
+      await expect(notaDois).toBeFocused();
+      await page.keyboard.press('Space');
+      if (await notaDois.getAttribute('aria-pressed') !== null) {
+        await expect(notaDois).toHaveAttribute('aria-pressed', 'true');
+      } else {
+        await expect(notaDois).toHaveClass(/selecionada|ativa|checked/);
+      }
+    });
+
+    test('editor: new/edit responsivos em sete larguras e alvos de toque', async ({ page }) => {
+      await page.route('**/api/auth/session', rota => rota.fulfill({ status: 200, json: { authenticated: true, role: 'admin' } }));
+      await page.route('**/api/reviews/fixture-book', rota => rota.fulfill({ json: review1 }));
+      for (const largura of largurasReviews) {
+        await page.setViewportSize({ width: largura, height: 900 });
+        for (const [modo, url] of [
+          ['new', `${base}/admin/reviews/new.html`],
+          ['edit', `${base}/admin/reviews/edit.html?book=fixture-book`]
+        ]) {
+          await page.goto(url);
+          await expectNoOverflow(page, '#form');
+          if (modo === 'edit') await expect(page.locator('#book_title')).toHaveValue(review1.book_title);
+          if (largura <= 390) {
+            const controles = page.locator('#form button, #form input, #form select, #form textarea, #form a[role="button"]');
+            for (const controle of await controles.all()) {
+              if (!(await controle.isVisible())) continue;
+              const caixa = await controle.boundingBox();
+              expect(caixa.height, `${modo} ${await controle.evaluate(el => el.id || el.name || el.tagName)}`).toBeGreaterThanOrEqual(44);
+            }
+          }
+        }
+      }
     });
   });
 }

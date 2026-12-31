@@ -6,6 +6,7 @@
   "scripts": {
     "check:assets": "node scripts/check-asset-hashes.js",
     "test:scripts": "node --test scripts/check-asset-hashes.test.js",
+    "test:e2e:api": "playwright test --config=playwright.e2e.config.js",
     "test:e2e": "playwright test",
     "test": "npm run check:assets && npm run test:scripts && npm run test:e2e"
   },

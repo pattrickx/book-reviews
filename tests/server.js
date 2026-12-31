@@ -13,6 +13,7 @@ const paginas = new Map([
   ['/reviews.html', 'reviews.html'],
   ['/login.html', 'login.html'],
   ['/admin/reviews/new.html', 'admin/reviews/new.html'],
+  ['/admin/reviews/edit.html', 'admin/reviews/edit.html'],
   ['/robots.txt', 'robots.txt'],
   ['/sitemap.xml', 'sitemap.xml']
 ]);

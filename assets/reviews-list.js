@@ -199,7 +199,16 @@
     pop.addEventListener("click", e => { const btn = e.target.closest("[data-nota]"); if (!btn) return; const chosen = Number(btn.dataset.nota), slug = ratingSlug, current = books.find(b => b.slug === slug)?.reviewerRating; closeFocus = true; pop.hidePopover(); if (chosen !== current) saveField(slug, "nota", chosen, true); });
     pop.addEventListener("toggle", e => { if (e.newState === "closed" && closeFocus) { closeFocus = false; ratingTrigger?.isConnected && ratingTrigger.focus({ preventScroll: true }); } });
   }
+  function consumePublicationNotice() {
+    let notice;
+    try {
+      notice = sessionStorage.getItem("livrinho:publicacao:aviso");
+      if (notice !== null) sessionStorage.removeItem("livrinho:publicacao:aviso");
+    } catch (_) { return; }
+    if (typeof notice === "string" && notice) Comum.toast(notice);
+  }
   function init() {
+    consumePublicationNotice();
     if ($("ordenar")) $("ordenar").innerHTML = Object.entries(SORTS).map(([k, c]) => '<option value="' + k + '">Por ' + esc(c.phrase || c.label.toLowerCase()) + "</option>").join("");
     if ($("por")) $("por").innerHTML = POR_PAGINA.map(n => '<option value="' + n + '">' + n + "</option>").join("");
     document.querySelectorAll('[name="em"]').forEach(r => { r.checked = r.value === state.em; });

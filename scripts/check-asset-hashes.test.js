@@ -10,7 +10,7 @@ const { spawnSync } = require('node:child_process');
 
 const root = path.resolve(__dirname, '..');
 const script = path.join(__dirname, 'check-asset-hashes.js');
-const pages = ['index.html', 'review.html', 'login.html', 'reviews.html', 'admin/reviews/new.html'];
+const pages = ['index.html', 'review.html', 'login.html', 'reviews.html', 'admin/reviews/new.html', 'admin/reviews/edit.html'];
 
 function fixture(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'asset-hashes-'));
@@ -20,14 +20,20 @@ function fixture(t) {
     fs.copyFileSync(path.join(root, page), dest);
   }
   fs.cpSync(path.join(root, 'assets'), path.join(dir, 'assets'), { recursive: true });
-  // Keep the checker fixture valid independently of pending production hash updates.
-  const reviewsFile = path.join(dir, 'reviews.html');
-  let reviewsHtml = fs.readFileSync(reviewsFile, 'utf8');
-  const reviewsJsHash = hash12(path.join(dir, 'assets/reviews-list.js'));
-  const faviconHash = hash12(path.join(dir, 'assets/favicon.svg'));
-  reviewsHtml = reviewsHtml.replace(/(reviews-list\.js\?)[0-9a-f]{12}/, `$1${reviewsJsHash}`);
-  reviewsHtml = reviewsHtml.replace(/(favicon\.svg)(?!\?)/, `$1?${faviconHash}`);
-  fs.writeFileSync(reviewsFile, reviewsHtml);
+  // Keep fixtures valid independently of pending production HTML hash updates.
+  for (const page of pages) {
+    const file = path.join(dir, page);
+    let html = fs.readFileSync(file, 'utf8');
+    html = html.replace(/\b(src|href)=(['\"])([^'\"]+)(['\"])/gi, (whole, attr, quote, value) => {
+      let url;
+      try { url = new URL(value, `http://local/${page}`); } catch { return whole; }
+      if (url.origin !== 'http://local' || !url.pathname.startsWith('/assets/')) return whole;
+      const asset = path.join(dir, url.pathname.slice(1));
+      if (!fs.existsSync(asset) || !fs.statSync(asset).isFile()) return whole;
+      return `${attr}=${quote}${url.pathname}?${hash12(asset)}${quote}`;
+    });
+    fs.writeFileSync(file, html);
+  }
   fs.mkdirSync(path.join(dir, 'scripts'));
   fs.copyFileSync(script, path.join(dir, 'scripts/check-asset-hashes.js'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
@@ -108,9 +114,9 @@ test('arquivo inexistente falha', t => {
 });
 test('remover seo.js da referência em review falha', t => {
   const dir = fixture(t);
-  const seoHash = ref(dir, 'review.html', 'assets/seo.js');
+  const seoHash = hash12(path.join(dir, 'assets/seo.js'));
   const appHash = ref(dir, 'review.html', 'app.js');
-  edit(dir, 'review.html', `<script src="assets/seo.js?${seoHash}"`, `<script src="/assets/app.js?${appHash}"`);
+  edit(dir, 'review.html', `<script src="/assets/seo.js?${seoHash}"`, `<script src="/assets/app.js?${appHash}"`);
   const result = run(dir);
   assert.equal(result.status, 1); assert.match(result.stderr, /review\.html.*sem referência a \/assets\/seo\.js/);
 });

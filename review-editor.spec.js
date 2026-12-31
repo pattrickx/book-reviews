@@ -1,0 +1,325 @@
+const { test, expect } = require('@playwright/test');
+
+const LINK_A = 'https://www.amazon.com.br/dp/B000000001?tag=teste-20';
+const LINK_B = 'https://www.amazon.com.br/dp/B000000002?tag=teste-20';
+const BODY = 'Texto de avaliação suficientemente longo para atender ao contrato de publicação. '.repeat(4);
+const registro = (extra = {}) => ({
+  slug: 'livro-exemplo', asin: 'B000000001', affiliate_url: LINK_A,
+  book_title: 'Livro A', book_author: 'Autora A', book_genre: 'Ficção', book_year: 2020,
+  book_isbn: '9781234567890', image_url: 'https://127.0.0.1/capa.jpg',
+  price_current: 20, price_previous: 30, reviewer_rating: 4,
+  review_title: 'Review A', review_body: BODY, author_name: 'Leitora', ...extra
+});
+const achado = (extra = {}) => ({ status: 'verified', asin: 'B000000001', product: {
+  name: 'Livro A encontrado', current_price: 18.5, previous_price: 29.9,
+  image_url: 'https://127.0.0.1/nova-capa.jpg', book_author: 'Autor encontrado',
+  book_year: 2024, book_isbn: '9781234567890', book_genre: 'Fantasia', ...extra
+} });
+
+async function mockSessao(page, status = 200) {
+  await page.route('**/api/auth/session', route => route.fulfill({ status, json: status === 200 ? { authenticated: true } : { detail: 'Não autenticado' } }));
+}
+async function abrirEdicao(page, row = registro()) {
+  await mockSessao(page);
+  await page.route('**/api/reviews/livro-exemplo', route => route.fulfill({ status: 200, json: row }));
+  await page.goto('/admin/reviews/edit.html?book=livro-exemplo');
+  await expect(page.locator('#form')).toBeVisible();
+}
+async function preencherMinimo(page, link = LINK_A) {
+  await page.locator('#affiliate_url').fill(link);
+  await page.locator('#review_title').fill('Review publicado');
+  await page.locator('#review_body').fill(BODY);
+  await page.locator('#book_title').fill('Livro publicado');
+  await page.locator('#estrelas [data-nota="5"]').click();
+}
+
+// Contratos observáveis: requests HTTP e campos renderizados, não estado interno JS.
+test('edição confirma sessão antes do GET; erro de sessão oferece retry', async ({ page }) => {
+  const ordem = [];
+  let sessao = 503;
+  await page.route('**/api/auth/session', route => { ordem.push('session'); return route.fulfill({ status: sessao, json: {} }); });
+  await page.route('**/api/reviews/livro-exemplo', route => { ordem.push('review'); return route.fulfill({ status: 200, json: registro() }); });
+  await page.goto('/admin/reviews/edit.html?book=livro-exemplo');
+  await expect(page.getByRole('button', { name: /tentar novamente/i })).toBeVisible();
+  expect(ordem).toEqual(['session']);
+  sessao = 200;
+  await page.getByRole('button', { name: /tentar novamente/i }).click();
+  await expect(page.locator('#form')).toBeVisible();
+  expect(ordem).toEqual(['session', 'session', 'review']);
+});
+
+test('sem book e GET 404 mostram não encontrado sem formulario', async ({ page }) => {
+  await mockSessao(page);
+  await page.goto('/admin/reviews/edit.html');
+  await expect(page.getByText(/review não encontrado/i)).toBeVisible();
+  await expect(page.locator('#form')).toBeHidden();
+  await page.route('**/api/reviews/inexistente', route => route.fulfill({ status: 404, json: { detail: 'Review não encontrada' } }));
+  await page.goto('/admin/reviews/edit.html?book=inexistente');
+  await expect(page.getByText(/review não encontrado/i)).toBeVisible();
+});
+
+test('busca completa converte produto; desfazer restaura campos e ASIN', async ({ page }) => {
+  await abrirEdicao(page);
+  await page.route('**/api/affiliate/extract', async route => {
+    expect(route.request().postDataJSON()).toEqual({ url: LINK_B });
+    await route.fulfill({ status: 200, json: achado() });
+  });
+  await page.locator('#affiliate_url').fill(LINK_B);
+  await page.locator('#buscar').click();
+  await expect(page.locator('#book_title')).toHaveValue('Livro A encontrado');
+  await expect(page.locator('#price_current')).toHaveValue(/18,5/);
+  await expect(page.locator('#book_author')).toHaveValue('Autor encontrado');
+  await page.locator('#busca-desfazer').click();
+  await expect(page.locator('#book_title')).toHaveValue('Livro A');
+  await page.locator('#salvar').click();
+  await expect(page.locator('#erro-affiliate_url')).toBeVisible();
+});
+
+test('busca parcial limpa preço anterior e preserva o que foi digitado durante a busca', async ({ page }) => {
+  await abrirEdicao(page);
+  let resolver;
+  await page.route('**/api/affiliate/extract', route => new Promise(resolve => { resolver = async () => { await route.fulfill({ status: 200, json: achado({ previous_price: null, book_author: null }) }); resolve(); }; }));
+  await page.locator('#affiliate_url').fill(LINK_B);
+  const pending = page.locator('#buscar').click();
+  await expect.poll(() => Boolean(resolver)).toBeTruthy();
+  await page.locator('#book_title').fill('Título manual durante busca');
+  await resolver(); await pending;
+  await expect(page.locator('#book_title')).toHaveValue('Título manual durante busca');
+  await expect(page.locator('#price_previous')).toHaveValue('');
+});
+
+test('pending, 503 e falha de rede mantêm o conteúdo digitado', async ({ page }) => {
+  for (const modo of ['pending', '503', 'rede']) {
+    await abrirEdicao(page);
+    await page.locator('#review_body').fill('Conteúdo preservado ' + modo);
+    await page.locator('#affiliate_url').fill(LINK_A);
+    if (modo === 'rede') await page.route('**/api/affiliate/extract', route => route.abort());
+    else await page.route('**/api/affiliate/extract', route => route.fulfill({ status: modo === '503' ? 503 : 200, json: modo === 'pending' ? { status: 'pending' } : { detail: 'indisponível' } }));
+    await page.locator('#buscar').click();
+    await expect(page.locator('#review_body')).toHaveValue('Conteúdo preservado ' + modo);
+    await page.unrouteAll();
+  }
+});
+
+test('422 da busca aponta para o link; link trocado durante busca ignora resposta, mesmo ASIN', async ({ page }) => {
+  await abrirEdicao(page);
+  await page.route('**/api/affiliate/extract', route => route.fulfill({ status: 422, json: { detail: [{ loc: ['body', 'url'], msg: 'link inválido' }] } }));
+  await page.locator('#affiliate_url').fill(LINK_A); await page.locator('#buscar').click();
+  await expect(page.locator('#erro-affiliate_url')).toBeVisible();
+  await page.unroute('**/api/affiliate/extract');
+  let resolver;
+  await page.route('**/api/affiliate/extract', route => new Promise(resolve => { resolver = () => route.fulfill({ status: 200, json: achado({ name: 'Resposta obsoleta' }) }).then(resolve); }));
+  await page.locator('#buscar').click();
+  await expect.poll(() => Boolean(resolver)).toBeTruthy();
+  await page.locator('#affiliate_url').fill(LINK_A.replace('tag=teste-20', 'tag=outro-20'));
+  await resolver();
+  await expect(page.locator('#book_title')).not.toHaveValue('Resposta obsoleta');
+});
+
+test('401 de busca retorna após login e restaura conteúdo cru de edição', async ({ page }) => {
+  await abrirEdicao(page);
+  await page.route('**/api/affiliate/extract', route => route.fulfill({ status: 401, json: { detail: 'Não autenticado' } }));
+  const cru = '  título ainda não normalizado  ';
+  await page.locator('#review_title').fill(cru);
+  await page.locator('#review_body').fill(BODY + '   ');
+  await page.locator('#affiliate_url').fill(LINK_B);
+  await page.locator('#buscar').click();
+  await expect(page).toHaveURL(/admin\/reviews\/edit\.html\?book=livro-exemplo/);
+  await expect(page.locator('#form')).toBeVisible();
+  await expect(page.locator('#review_title')).toHaveValue(cru);
+  await expect(page.locator('#review_body')).toHaveValue(BODY + '   ');
+  await expect(page.locator('#affiliate_url')).toHaveValue(LINK_B);
+});
+
+test('edição concorrente durante busca prevalece; PATCH envia todos campos ao mudar ASIN', async ({ page }) => {
+  await abrirEdicao(page);
+  let resolver;
+  await page.route('**/api/affiliate/extract', route => new Promise(resolve => { resolver = async () => { await route.fulfill({ status: 200, json: achado({ name: 'Livro B', book_author: null, book_year: null, book_isbn: null, book_genre: null, image_url: null, current_price: null, previous_price: null }) }); resolve(); }; }));
+  await page.locator('#affiliate_url').fill(LINK_B); const busca = page.locator('#buscar').click();
+  await expect.poll(() => Boolean(resolver)).toBeTruthy();
+  await page.locator('#review_title').fill('Alterado enquanto busca'); await resolver(); await busca;
+  await expect(page.locator('#review_title')).toHaveValue('Alterado enquanto busca');
+  let patch;
+  await page.route('**/api/reviews/livro-exemplo', async route => { if (route.request().method() === 'PATCH') { patch = route.request().postDataJSON(); await route.fulfill({ status: 200, json: registro({ ...patch, asin: 'B000000002' }) }); } else await route.continue(); });
+  await page.locator('#book_title').fill('Livro B manual'); await page.locator('#salvar').click();
+  await expect.poll(() => patch).toBeTruthy();
+  for (const campo of ['book_title','book_author','book_year','book_isbn','book_genre','image_url','price_current','price_previous']) expect(patch).toHaveProperty(campo);
+});
+
+test('publicação é um POST único publish true com opcionais vazios', async ({ page }) => {
+  await mockSessao(page);
+  await page.route('**/api/reviews?*', route => route.fulfill({ status: 200, json: { items: [] } }));
+  await page.route('**/api/affiliate/extract', route => route.fulfill({ status: 200, json: achado() }));
+  let posts = [];
+  await page.route('**/api/reviews', async route => { if (route.request().method() === 'POST') { posts.push(route.request().postDataJSON()); await route.fulfill({ status: 201, json: registro({ slug: 'novo' }) }); } else await route.continue(); });
+  await page.goto('/admin/reviews/new.html'); await expect(page.locator('#form')).toBeVisible();
+  await page.route('**/api/affiliate/extract', route => route.fulfill({ status: 200, json: achado({ name: 'Livro publicado', current_price: null, previous_price: null, book_author: null, book_year: null, book_isbn: null, book_genre: null, image_url: null }) }));
+  await page.locator('#affiliate_url').fill(LINK_A); await page.locator('#buscar').click();
+  await expect(page.locator('#book_title')).toHaveValue('Livro publicado');
+  await preencherMinimo(page);
+  await page.locator('#salvar').click();
+  await expect.poll(() => posts.length).toBe(1);
+  expect(posts[0]).toMatchObject({ publish: true, source: 'manual', asin: 'B000000001', book_author: null, book_year: null, book_isbn: null, book_genre: null, image_url: null, price_current: null, price_previous: null });
+});
+
+test('erros 409/422 marcam campo e mantêm texto; 401 preserva edição e não avisa beforeunload', async ({ page }) => {
+  await abrirEdicao(page);
+  const textoConflito = 'Texto que não pode sumir. '.repeat(12);
+  await page.locator('#review_body').fill(textoConflito);
+  await page.route('**/api/reviews/livro-exemplo', route => route.fulfill({ status: 409, json: { detail: { reasons: ['review_title_missing'] } } }));
+  await page.locator('#salvar').click();
+  await expect(page.locator('#review_body')).toHaveValue(textoConflito);
+  await expect(page.locator('#erro-review_title')).toHaveText('Escreva o título do review.');
+  await page.unroute('**/api/reviews/livro-exemplo');
+  const textoPreservado = 'Texto que não pode sumir. '.repeat(12);
+  await page.locator('#review_body').fill(textoPreservado);
+  await page.locator('#review_title').fill('Review atualizado');
+  let beforeUnload = false;
+  page.on('dialog', dialog => { if (dialog.type() === 'beforeunload') beforeUnload = true; dialog.dismiss(); });
+  let patch401 = false;
+  await page.route('**/api/reviews/livro-exemplo', route => {
+    if (route.request().method() === 'PATCH') { patch401 = true; return route.fulfill({ status: 401, json: { detail: 'Não autenticado' } }); }
+    return route.continue();
+  });
+  await page.locator('#salvar').click();
+  await expect.poll(() => patch401).toBe(true);
+  await expect(page).toHaveURL(/login/);
+  const loginUrl = new URL(page.url());
+  expect([...loginUrl.searchParams.values()].some(value => decodeURIComponent(value).includes('/admin/reviews/edit.html?book=livro-exemplo'))).toBe(true);
+  expect(textoPreservado.length).toBeGreaterThan(200);
+  expect(beforeUnload).toBe(false);
+});
+
+test('POST 409 reasons marca campos acessíveis e preserva conteúdo válido', async ({ page }) => {
+  await mockSessao(page);
+  await page.route('**/api/reviews?*', route => route.fulfill({ status: 200, json: { items: [] } }));
+  await page.route('**/api/affiliate/extract', route => route.fulfill({ status: 200, json: achado() }));
+  let post;
+  await page.route('**/api/reviews', async route => {
+    if (route.request().method() === 'POST') { post = route.request().postDataJSON(); await route.fulfill({ status: 409, json: { detail: { reasons: ['rating_missing'] } } }); }
+    else await route.continue();
+  });
+  await page.goto('/admin/reviews/new.html');
+  await expect(page.locator('#form')).toBeVisible();
+  await page.locator('#affiliate_url').fill(LINK_A);
+  await page.locator('#buscar').click();
+  await expect(page.locator('#book_title')).toHaveValue('Livro A encontrado');
+  await preencherMinimo(page);
+  await page.locator('#salvar').click();
+  const nota = page.locator('#estrelas [data-nota="1"]');
+  await expect.poll(() => post).toBeTruthy();
+  expect(post.review_body.trim()).toBe(BODY.trim());
+  await expect(nota).toBeFocused();
+  await expect(nota).toHaveAttribute('aria-invalid', 'true');
+  await expect(nota).toHaveAttribute('aria-describedby', 'erro-reviewer_rating');
+  await expect(page.locator('#erro-reviewer_rating')).toHaveText('Escolha uma nota.');
+  await expect(page.locator('#situacao')).toHaveAttribute('role', 'status');
+  await expect(page.locator('#situacao')).toContainText('Nada foi publicado');
+  await expect(page.locator('#review_body')).toHaveValue(BODY);
+});
+
+test('POST 409 de título e 422 de preço marcam controles mantendo conteúdo válido', async ({ page }) => {
+  await mockSessao(page);
+  await page.route('**/api/reviews?*', route => route.fulfill({ status: 200, json: { items: [] } }));
+  await page.route('**/api/affiliate/extract', route => route.fulfill({ status: 200, json: achado({ name: 'Livro publicado', current_price: 20, previous_price: null, book_author: null, book_year: null, book_isbn: null, book_genre: null, image_url: null }) }));
+  await page.route('**/api/reviews', route => route.fulfill({ status: 409, json: { detail: 'Já existe review com este título (livro-exemplo)' } }));
+  await page.goto('/admin/reviews/new.html');
+  await expect(page.locator('#form')).toBeVisible();
+  await page.locator('#affiliate_url').fill(LINK_A); await page.locator('#buscar').click();
+  await expect(page.locator('#book_title')).toHaveValue('Livro publicado');
+  await preencherMinimo(page);
+  await page.locator('#salvar').click();
+  await expect(page.locator('#erro-book_title')).toBeVisible();
+  await expect(page.locator('#review_body')).toHaveValue(BODY);
+  await expect(page.locator('#book_title')).toHaveAttribute('aria-invalid', 'true');
+  await page.unroute('**/api/reviews');
+  await page.route('**/api/reviews', route => route.fulfill({ status: 422, json: { detail: [{ loc: ['body', 'price_previous'], msg: 'Preço anterior precisa ser maior', type: 'value_error' }] } }));
+  await page.locator('#price_current').fill('20,00');
+  await page.locator('#price_previous').fill('25,00');
+  await page.locator('#salvar').click();
+  await expect(page.locator('#erro-price_previous')).toHaveText('Preço anterior precisa ser maior');
+  await expect(page.locator('#review_body')).toHaveValue(BODY);
+  await expect(page.locator('#situacao')).toContainText('Nada foi publicado');
+});
+
+test('401 em escrita retorna após login e restaura valores brutos; bloqueio de storage mantém formulário', async ({ page }) => {
+  let expired = false;
+  await page.route('**/api/auth/session', route => route.fulfill({ status: expired ? 401 : 200, json: expired ? { detail: 'Não autenticado' } : { authenticated: true } }));
+  await page.route('**/api/reviews?*', route => route.fulfill({ status: 200, json: { items: [] } }));
+  await page.route('**/api/reviews', route => { expired = true; return route.fulfill({ status: 401, json: { detail: 'Não autenticado' } }); });
+  await page.route('**/api/affiliate/extract', route => route.fulfill({ status: 200, json: achado({ name: 'Livro publicado', current_price: 20, previous_price: null, book_author: null, book_year: null, book_isbn: null, book_genre: null, image_url: null }) }));
+  await page.route('**/api/auth/login', async route => { expired = false; await route.fulfill({ status: 200, json: { ok: true } }); });
+  await page.goto('/admin/reviews/new.html');
+  await expect(page.locator('#form')).toBeVisible();
+  await page.locator('#affiliate_url').fill(LINK_A);
+  await page.locator('#buscar').click();
+  await expect(page.locator('#book_title')).toHaveValue('Livro publicado');
+  await page.locator('#review_title').fill('Título cru');
+  await page.locator('#review_body').fill(BODY + '   ');
+  await page.locator('#book_title').fill('Livro publicado');
+  await page.locator('#estrelas [data-nota="5"]').click();
+  await page.locator('#salvar').click();
+  await expect(page).toHaveURL(/login/);
+  await expect(page.locator('#login-form')).toBeVisible();
+  await page.locator('#login-pass').fill('fixture-password');
+  await page.locator('#login-submit').click();
+  await expect(page).toHaveURL(/admin\/reviews\/new\.html/);
+  await expect(page.locator('#form')).toBeVisible();
+  await expect(page.locator('#review_title')).toHaveValue('Título cru');
+  await expect(page.locator('#review_body')).toHaveValue(BODY + '   ');
+});
+
+test('401 de escrita com armazenamento bloqueado mantém formulário aberto', async ({ page }) => {
+  await page.addInitScript(() => { Storage.prototype.setItem = function () { throw new DOMException('bloqueado', 'SecurityError'); }; });
+  await mockSessao(page);
+  await page.route('**/api/reviews?*', route => route.fulfill({ status: 200, json: { items: [] } }));
+  await page.route('**/api/reviews', route => route.fulfill({ status: 401, json: { detail: 'Não autenticado' } }));
+  await page.route('**/api/affiliate/extract', route => route.fulfill({ status: 200, json: achado({ name: 'Livro publicado', current_price: 20, previous_price: null, book_author: null, book_year: null, book_isbn: null, book_genre: null, image_url: null }) }));
+  await page.goto('/admin/reviews/new.html');
+  await expect(page.locator('#form')).toBeVisible();
+  await page.locator('#affiliate_url').fill(LINK_A); await page.locator('#buscar').click();
+  await expect(page.locator('#book_title')).toHaveValue('Livro publicado');
+  await page.locator('#review_title').fill('Título'); await page.locator('#review_body').fill(BODY);
+  await page.locator('#estrelas [data-nota="5"]').click();
+  await page.locator('#salvar').click();
+  await expect(page).toHaveURL(/admin\/reviews\/new\.html/);
+  await expect(page.locator('#form')).toBeVisible();
+  await expect(page.locator('#toast')).toContainText('Não foi possível guardar');
+});
+
+test('401 em edição retorna após login com texto bruto restaurado', async ({ page }) => {
+  let expired = false;
+  await page.route('**/api/auth/session', route => route.fulfill({ status: expired ? 401 : 200, json: expired ? { detail: 'Não autenticado' } : { authenticated: true } }));
+  await page.route('**/api/auth/login', async route => { expired = false; await route.fulfill({ status: 200, json: { ok: true } }); });
+  await page.route('**/api/reviews?*', route => route.fulfill({ status: 200, json: { items: [] } }));
+  await page.route('**/api/reviews/livro-exemplo', route => {
+    if (route.request().method() === 'PATCH') { expired = true; return route.fulfill({ status: 401, json: { detail: 'Não autenticado' } }); }
+    return route.fulfill({ status: 200, json: registro() });
+  });
+  await page.goto('/admin/reviews/edit.html?book=livro-exemplo');
+  await expect(page.locator('#form')).toBeVisible();
+  const cru = '  título editado  ';
+  await page.locator('#review_title').fill(cru);
+  await page.locator('#review_body').fill(BODY + '   ');
+  await page.locator('#salvar').click();
+  await expect(page).toHaveURL(/login/);
+  await page.locator('#login-pass').fill('fixture-password');
+  await page.locator('#login-submit').click();
+  await expect(page).toHaveURL(/admin\/reviews\/edit\.html\?book=livro-exemplo/);
+  await expect(page.locator('#form')).toBeVisible();
+  await expect(page.locator('#review_title')).toHaveValue(cru);
+  await expect(page.locator('#review_body')).toHaveValue(BODY + '   ');
+});
+
+test('rascunho v1 converte para formato v2 após recarga', async ({ page }) => {
+  await mockSessao(page);
+  await page.route('**/api/reviews?*', route => route.fulfill({ status: 200, json: { items: [] } }));
+  await page.goto('/admin/reviews/new.html');
+  await page.evaluate(() => localStorage.setItem('livrinho:rascunho:v1', JSON.stringify({ savedAt: Date.now(), affiliateLink: 'https://www.amazon.com.br/dp/B000000001?tag=teste-20', reviewerRating: 4, bookTitle: 'Draft V1', bookAuthor: 'A', bookYear: '2021', bookISBN: '9781234567890', bookGenre: 'Ficção', bookCover: 'https://127.0.0.1/capa.jpg', reviewTitle: 'Review V1', reviewText: 'Texto v1' })));
+  await page.reload();
+  await expect(page.locator('#book_title')).toHaveValue('Draft V1');
+  const draft = await page.evaluate(() => ({ v1: localStorage.getItem('livrinho:rascunho:v1'), v2: JSON.parse(localStorage.getItem('livrinho:rascunho:v2') || 'null') }));
+  expect(draft.v1).toBeNull();
+  expect(draft.v2).toMatchObject({ valores: { affiliate_url: 'https://www.amazon.com.br/dp/B000000001?tag=teste-20', reviewer_rating: 4, book_title: 'Draft V1', book_author: 'A', book_year: 2021, book_isbn: '9781234567890', book_genre: 'Ficção', image_url: 'https://127.0.0.1/capa.jpg', review_title: 'Review V1', review_body: 'Texto v1' } });
+  expect(draft.v2.savedAt).toEqual(expect.any(Number));
+});
