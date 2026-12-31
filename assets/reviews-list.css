@@ -38,6 +38,7 @@ html.reviews-list-page { scroll-behavior: auto; }
 .lista { width: 100%; border-collapse: collapse; table-layout: fixed; }
 .lista td, .lista th { min-width: 0; overflow-wrap: anywhere; }
 .nav-link { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
+.nav-link .nav-extra { margin-inline-start: .25em; }
 .lista th { padding: 0; text-align: left; background: #fff1f4; border-bottom: 2px solid var(--borda); }
 .lista th button { width: 100%; min-height: 50px; padding: 0 9px; display: flex; align-items: center; gap: 5px; border: 0; background: none; font: inherit; font-size: .82rem; font-weight: 700; color: var(--muted-texto); cursor: pointer; white-space: nowrap; }
 .lista th:first-child button { padding-left: 20px; }
