@@ -1,5 +1,59 @@
 # Guia: VPS `147.15.74.174` e deploy do Livrinho
 
+## V2 publicada via Actions — 2026-12-31T17:48:34.466015+00:00 (PR-1)
+
+- SHA publicado: `f05bf9d52be37ffcda6897ccfd07d5a1a91d9a1d` (PR #26), conteúdo idêntico ao head aprovado `66d30dae795431daf694e8c3c6da19a5feb4dedd`; quatro pareceres APROVADO e dois required checks verdes antes do merge.
+- Host SSH: instance-20260610-1814, ARM64, origem /opt/book-reviews, https://livrinhos.shrimpdev.com; preflight 185G livres, variáveis obrigatórias presentes. Nenhuma escrita manual, migração, mudança de banco, DNS, rede ou credenciais.
+- Backend: imagem `book-reviews-backend:f05bf9d52be37ffcda6897ccfd07d5a1a91d9a1d`, ID local `sha256:507f7b8fba23aaddf6aec0eeef1357885b8d7fdae81147f71e813433b602308b`, StartedAt 2026-12-31T17:46:54.348035483Z. Web mantido `sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8`. Ambos healthy, zero restarts.
+- Backend anterior preservado: `book-reviews-backend-previous-53011087831`, imagem existente `sha256:26b77b380e586d85c672492ff1fca42daff3c00d46a2286760465ad4cf1303f1`. Backup front v1 READY, 20 alvos, inventário exato e todos os hashes de cópias existentes verificados.
+- `python3 ../evidencias/PR-1/verify.py`: exit 0, 19/19 públicos com Git = disco = HTTP público; nginx.conf Git = disco, nginx -t OK. Smoke 20/20 conforme esperado, somente GET; PATCH omitido. Zero ERROR/Traceback/5xx novos detectados desde o início do backend.
+- Navegador anônimo: home abriu, lista renderizou review real, detalhe abriu; new.html redirecionou para login.html?next=%2Fadmin%2Freviews%2Fnew.html. Sem login real ou gravação. QA-3 fará a validação independente completa. Rollback real não executado em site saudável.
+- Este PR é somente registro; não publicar seu SHA.
+
+### Runs (todos success no SHA publicado)
+
+- [53010643549](https://github.com/pattrickx/book-reviews/actions/runs/53010643549)
+- [53010643660](https://github.com/pattrickx/book-reviews/actions/runs/53010643660)
+- [53011003672](https://github.com/pattrickx/book-reviews/actions/runs/53011003672)
+- [53011039793](https://github.com/pattrickx/book-reviews/actions/runs/53011039793)
+- [53011087831](https://github.com/pattrickx/book-reviews/actions/runs/53011087831)
+- [53011216167](https://github.com/pattrickx/book-reviews/actions/runs/53011216167)
+
+### Rollback: front primeiro, depois back
+
+```bash
+gh workflow run rollback-front.yml -R pattrickx/book-reviews --ref main -f backup=/opt/book-reviews-backup-f05bf9d52be37ffcda6897ccfd07d5a1a91d9a1d-53011216167 -f simulate=false
+gh workflow run rollback-back.yml -R pattrickx/book-reviews --ref main -f container=book-reviews-backend-previous-53011087831 -f simulate=false
+```
+
+Aguardar cada run; conferir health, rotas e logs. Não repetir às cegas.
+
+### Arquivos conferidos
+
+| Arquivo | URL (200) ou configuração | SHA-256 Git/disco/público |
+|---|---|---|
+| `admin/reviews/edit.html` | /admin/reviews/edit.html?5dfdb59d93b2 | `5dfdb59d93b209089aa2fb819b07cc35f43ba12559b321f6bc8259bbc2af40d9` |
+| `admin/reviews/new.html` | /admin/reviews/new.html?25dfb61d38f1 | `25dfb61d38f1706d22b1baba6e0650b5506e47adda81bb38c4227851fcff9fe9` |
+| `assets/app.js` | /assets/app.js?aa6d82b1e30d | `aa6d82b1e30d766bea7e4cb207ce4e1f1dc59f2a90dfb7e257cfd14c645a3b50` |
+| `assets/comum.css` | /assets/comum.css?9e8a7ca4ee29 | `9e8a7ca4ee29249ccbdf6b6c1e5b4222b179bcc61757112f1507bc32a3b11590` |
+| `assets/comum.js` | /assets/comum.js?21bded27754b | `21bded27754bc58ff7bce442bead5fdce0d5797f1602482b625deff3d4e6ae8f` |
+| `assets/favicon.svg` | /assets/favicon.svg?30f0337ea163 | `30f0337ea1634912bcb58df62101fc71bb422fb75dcee8edba385cc03ac848b0` |
+| `assets/og-default.png` | /assets/og-default.png?b9fdda996865 | `b9fdda9968656d37d07545a293616284a90ee1ac701288cccaf560fb7d558f7f` |
+| `assets/review-editor.css` | /assets/review-editor.css?17f796913514 | `17f796913514b9cbd4092262bcd0c1a46e39ee0e4c3ade112e5bb59745ee947f` |
+| `assets/review-editor.js` | /assets/review-editor.js?328117df7151 | `328117df71516a4673710284d59b333cf43dbcac5814d70788726d63c56f2caa` |
+| `assets/review-meta.js` | /assets/review-meta.js?dab3edcec1c2 | `dab3edcec1c2d55d873ce93f67f19f67e0cdfbd7d2236296d0a06f01bfaf849a` |
+| `assets/reviews-list.css` | /assets/reviews-list.css?53c24f19d2f1 | `53c24f19d2f12b3725715f9f50975709d5b69a6fb0842a125580973bc1d53e74` |
+| `assets/reviews-list.js` | /assets/reviews-list.js?c8a798ca144a | `c8a798ca144a3b02fcb53ed93822593601abf4f7b691ef315bfb8ed0367323ad` |
+| `assets/seo.js` | /assets/seo.js?1bb4662168c5 | `1bb4662168c593ec949aad3b6ea37a3aaab16bd21537534b2134d2eaf7b0b9ce` |
+| `assets/sitemap.xml` | /sitemap.xml?87a60aff4419 | `87a60aff4419150b821d0419539b80ac38af1b9dc9ca480d38885ef2f42f225b` |
+| `assets/style.css` | /assets/style.css?3b354df1d11e | `3b354df1d11efdf6b85a9b4761a3a15efca3390771b60e113f1e1d4d125605b2` |
+| `index.html` | /?9476894242fc | `9476894242fcd92801cfef5f5e7e144e29cc03adeafd57bc8ded149e17f6e2e3` |
+| `login.html` | /login.html?51b1385535d0 | `51b1385535d0bd4daa52d1d76d060693167463b43593cd785dcbcb74fafc4d6c` |
+| `nginx.conf` | Somente disco; não servido | `faa7bc517383a50567fa86063c4bbc3578edd283f2c692abf1882fc69a1de5e1` |
+| `review.html` | /review.html?a898d10723c6 | `a898d10723c648ccd758fee42bc1b41a38427a422d48defbd0a4f4d94e782e6c` |
+| `reviews.html` | /reviews?4330557fc7d6 | `4330557fc7d6cecb3f56eff6c043c5de487f9220eb7880c8050066969d964e20` |
+
+
 Repositório atual: `https://github.com/pattrickx/book-reviews`; use clone isolado e Actions na main com SHA explícito aprovado. Não use comandos manuais dos registros históricos abaixo para esta release.
 
 ## Release via GitHub Actions — 2026-12-31 UTC (t_08bc2f81)
